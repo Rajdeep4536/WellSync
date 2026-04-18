@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "297504187965",
+    "project_id": "vitaltrack-b134e",
+    "storage_bucket": "vitaltrack-b134e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:297504187965:android:6371eb05edb4a68a8dac54",
+        "android_client_info": {
+          "package_name": "com.vitaltrack"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "297504187965-2taoac50vpb608t66r8sa52f7kav3fi7.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.vitaltrack",
+            "certificate_hash": "904742f5aa480e514f43fb69cc0c67779f274267"
+          }
+        },
+        {
+          "client_id": "297504187965-n93eprntoejdoido9aj7gr74ceprlq8p.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCkz6DNBVFZh6VjLlNYHm5Zvb5anHt9KyQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "297504187965-n93eprntoejdoido9aj7gr74ceprlq8p.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

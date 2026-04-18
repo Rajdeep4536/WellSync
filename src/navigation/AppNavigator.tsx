@@ -1,0 +1,95 @@
+import React from 'react';
+import { DarkTheme, NavigationContainer } from '@react-navigation/native';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+
+import { CustomTabBar } from '../components/CustomTabBar';
+import { theme } from '../theme';
+import { HomeScreen } from '../modules/home/screens/HomeScreen';
+import { TrendsScreen } from '../modules/trends/screens/TrendsScreen';
+import { ReportsScreen } from '../modules/reports/screens/ReportsScreen';
+import { SettingsScreen } from '../modules/settings/screens/SettingsScreen';
+import { ChangePasswordScreen } from '../modules/settings/screens/ChangePasswordScreen';
+import { HelpSupportScreen } from '../modules/settings/screens/HelpSupportScreen';
+import { AddWaterScreen } from '../modules/water/screens/AddWaterScreen';
+import { WaterOverviewScreen } from '../modules/water/screens/WaterOverviewScreen';
+import { WaterSettingsScreen } from '../modules/water/screens/WaterSettingsScreen';
+import { AppRootStackParamList, TabParamList, WaterStackParamList } from './types';
+
+const RootStack = createNativeStackNavigator<AppRootStackParamList>();
+const Tab = createBottomTabNavigator<TabParamList>();
+const WaterStack = createNativeStackNavigator<WaterStackParamList>();
+
+function WaterStackNavigator() {
+  return (
+    <WaterStack.Navigator
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: theme.palette.background },
+      }}>
+      <WaterStack.Screen name="WaterOverview" component={WaterOverviewScreen} />
+      <WaterStack.Screen name="AddWater" component={AddWaterScreen} />
+      <WaterStack.Screen name="WaterSettings" component={WaterSettingsScreen} />
+    </WaterStack.Navigator>
+  );
+}
+
+function MainTabs() {
+  return (
+    <Tab.Navigator
+      tabBar={props => <CustomTabBar {...props} />}
+      screenOptions={{
+        headerShown: false,
+        lazy: true,
+      }}>
+      <Tab.Screen
+        name="Home"
+        component={HomeScreen}
+        options={{ tabBarLabel: 'Home' }}
+      />
+      <Tab.Screen
+        name="Trends"
+        component={TrendsScreen}
+        options={{ tabBarLabel: 'Trends' }}
+      />
+      <Tab.Screen
+        name="WaterStack"
+        component={WaterStackNavigator}
+        options={{ tabBarLabel: 'Water' }}
+      />
+      <Tab.Screen
+        name="Settings"
+        component={SettingsScreen}
+        options={{ tabBarLabel: 'Settings' }}
+      />
+    </Tab.Navigator>
+  );
+}
+
+export function AppNavigator() {
+  return (
+    <NavigationContainer
+      theme={{
+        ...DarkTheme,
+        colors: {
+          ...DarkTheme.colors,
+          background: theme.palette.background,
+          card: theme.palette.surface,
+          border: theme.palette.border,
+          primary: theme.palette.primary,
+          text: theme.palette.text,
+        },
+      }}>
+      <RootStack.Navigator
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: theme.palette.background },
+        }}>
+        <RootStack.Screen name="MainTabs" component={MainTabs} />
+        <RootStack.Screen name="Reports" component={ReportsScreen} />
+        <RootStack.Screen name="ChangePassword" component={ChangePasswordScreen} />
+        <RootStack.Screen name="HelpSupport" component={HelpSupportScreen} />
+      </RootStack.Navigator>
+    </NavigationContainer>
+  );
+}
