@@ -1,13 +1,12 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Flame, Star, Trophy } from 'lucide-react-native';
+import { Droplets, Flame, Footprints, Star, Trophy } from 'lucide-react-native';
 import LinearGradient from 'react-native-linear-gradient';
 
 import { theme } from '../../theme';
 import { AnimatedCard } from '../common/AnimatedCard';
 import { IconBox } from '../common/IconBox';
 import { ProgressBar } from '../common/ProgressBar';
-import { UiBubble } from '../common/UiBubble';
 
 type Badge = {
   id: string;
@@ -25,6 +24,19 @@ type StreakCardProps = {
   delay?: number;
 };
 
+// Colored badge icons shown on the right side of the Streak card. Order and
+// colors match the reference design — swap or extend as new milestones ship.
+const BADGE_TILES: Array<{
+  key: string;
+  Icon: React.ComponentType<{ size?: number; color?: string }>;
+  color: string;
+  bg: string;
+}> = [
+  { key: 'steps', Icon: Footprints, color: '#FFFFFF', bg: '#2E6BFF' },
+  { key: 'water', Icon: Droplets, color: '#FFFFFF', bg: '#22B8DB' },
+  { key: 'fire', Icon: Flame, color: '#FFFFFF', bg: '#F97316' },
+];
+
 export function StreakCard({
   streak,
   badges,
@@ -34,9 +46,7 @@ export function StreakCard({
   delay = 240,
 }: StreakCardProps) {
   const unlocked = badges.filter(badge => badge.unlocked);
-  const maxShown = 4;
-  const shown = unlocked.slice(0, maxShown);
-  const remaining = Math.max(0, unlocked.length - maxShown);
+  const extra = Math.max(0, unlocked.length - BADGE_TILES.length);
 
   return (
     <AnimatedCard delay={delay}>
@@ -53,27 +63,35 @@ export function StreakCard({
               <Text style={styles.level}>Level {level}</Text>
             </View>
           </View>
-          <UiBubble style={styles.badgePill}>
+          <View style={styles.trophyRow}>
             <Trophy color="#FACC15" size={14} />
-            <Text style={styles.badgePillText}>{unlocked.length} badges</Text>
-          </UiBubble>
+            <Text style={styles.trophyText}>{unlocked.length} badges</Text>
+          </View>
         </View>
         <View style={styles.metricRow}>
-          <View>
-            <Text style={styles.metric}>{streak} days</Text>
+          <View style={styles.metricLeft}>
+            <View style={styles.metricValueRow}>
+              <Text style={styles.metric}>{streak}</Text>
+              <Text style={styles.metricUnit}>days</Text>
+            </View>
             <Text style={styles.subtitle}>
               {Math.max(0, 60 - streak)} days to 60 day milestone
             </Text>
           </View>
-          <View style={styles.badgeStack}>
-            {shown.map(badge => (
-              <View key={badge.id} style={styles.badgeChip}>
-                <Text>{badge.emoji}</Text>
-              </View>
-            ))}
-            {remaining > 0 ? (
-              <View style={styles.badgeChip}>
-                <Text style={styles.moreText}>+{remaining}</Text>
+          <View style={styles.badgeRow}>
+            {BADGE_TILES.map(tile => {
+              const TileIcon = tile.Icon;
+              return (
+                <View
+                  key={tile.key}
+                  style={[styles.badgeTile, { backgroundColor: tile.bg }]}>
+                  <TileIcon size={12} color={tile.color} />
+                </View>
+              );
+            })}
+            {extra > 0 ? (
+              <View style={[styles.badgeTile, styles.badgeTileMore]}>
+                <Text style={styles.moreText}>+{extra}</Text>
               </View>
             ) : null}
           </View>
@@ -124,32 +142,42 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginTop: 2,
   },
-  badgePill: {
+  trophyRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 42,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 16,
   },
-  badgePillText: {
+  trophyText: {
     color: theme.palette.text,
     fontSize: 12,
-    lineHeight: 17,
     fontWeight: '700',
   },
   metricRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     marginBottom: theme.spacing.md,
     gap: theme.spacing.md,
   },
+  metricLeft: {
+    flex: 1,
+    minWidth: 0,
+  },
+  metricValueRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+  },
   metric: {
     color: theme.palette.primary,
-    fontSize: theme.typography.heading,
+    fontSize: 44,
+    lineHeight: 48,
     fontWeight: '800',
+  },
+  metricUnit: {
+    color: theme.palette.textMuted,
+    fontSize: 14,
+    fontWeight: '600',
   },
   subtitle: {
     color: theme.palette.textMuted,
@@ -157,24 +185,25 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     marginTop: 4,
   },
-  badgeStack: {
+  badgeRow: {
     flexDirection: 'row',
-    marginLeft: 'auto',
+    alignItems: 'center',
+    gap: 6,
   },
-  badgeChip: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+  badgeTile: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: theme.palette.surfaceMuted,
-    marginLeft: -8,
-    borderWidth: 2,
-    borderColor: theme.palette.surface,
+  },
+  badgeTileMore: {
+    backgroundColor: theme.palette.surfaceSoft,
+    paddingHorizontal: 4,
   },
   moreText: {
-    color: theme.palette.textMuted,
-    fontSize: theme.typography.micro,
+    color: theme.palette.textSoft,
+    fontSize: 10,
     fontWeight: '700',
   },
   progressHeader: {

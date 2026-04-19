@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#0C1016</color>
+    <!--
+      Notification divider color for the step tracker. Resolved from the
+      notification panel's theme (not the app theme), so we use the light-mode
+      value here and override in values-night/colors.xml for dark mode.
+      NOTE: RemoteViews cannot resolve `?android:attr/...` theme attributes,
+      so a plain color resource is the only portable way to get theme-aware
+      colors in a custom notification layout.
+    -->
+    <color name="notif_divider_color">#40000000</color>
 </resources>

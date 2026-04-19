@@ -25,4 +25,7 @@ export type AppRootStackParamList = {
   } | undefined;
   ChangePassword: undefined;
   HelpSupport: undefined;
+  ManageAccount: undefined;
+  AddWidget: undefined;
+  MoreSettings: undefined;
 };

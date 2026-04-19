@@ -44,7 +44,7 @@ export function WaterTrackerCard({
           <View style={styles.progressWrap}>
             <CircularProgress
               value={toPercent(total, goal)}
-              size={80}
+              size={76}
               strokeWidth={7}
               gradientId="waterGradient"
               colors={[theme.palette.blue, theme.palette.cyan]}
@@ -79,43 +79,49 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.sm,
-    marginBottom: theme.spacing.xxs,
+    // Snug against the metric below — the title, the number, and the ring
+    // should read as one tight stack, not three separated blocks.
+    marginBottom: 2,
   },
   label: {
     color: theme.palette.textMuted,
     fontWeight: '600',
   },
   contentRow: {
-    gap: theme.spacing.xxs,
+    gap: 6,
   },
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 0,
+    marginVertical: -2,
   },
   progressWrap: {
-    width: 80,
-    minHeight: 80,
+    // Match the ring's own size so no invisible box inflates row height.
+    width: 76,
+    height: 76,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   metricRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'baseline',
     marginBottom: 0,
+    flexShrink: 1,
   },
   metric: {
     color: theme.palette.text,
     fontWeight: '800',
-    fontSize: 40,
-    lineHeight: 44,
+    fontSize: 34,
+    lineHeight: 38,
   },
   goal: {
     color: theme.palette.textMuted,
     marginBottom: 0,
-    fontSize: 14,
+    fontSize: 13,
+    marginLeft: 4,
   },
   presetRow: {
     flexDirection: 'row',
@@ -125,9 +131,9 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 36,
+    minHeight: 32,
     paddingHorizontal: 10,
-    paddingVertical: 7,
+    paddingVertical: 5,
     borderRadius: 12,
     backgroundColor: theme.palette.surfaceMuted,
   },

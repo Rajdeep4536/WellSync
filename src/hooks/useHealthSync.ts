@@ -1,56 +1,130 @@
 import { useEffect, useRef } from 'react';
-import { AppState, type AppStateStatus } from 'react-native';
+import { Alert, Linking, Platform } from 'react-native';
 
 import { useAuth } from '../context/AuthContext';
 import {
   getDailyData,
   getDailyLogsRange,
-  saveDailyStepsMerged,
+  getStepsEntry,
+  getStepsRange,
   getUserGoals,
+  listenStepsEntry,
   listenToDailyData,
   saveDailyData,
   saveGoals,
-  type StepSource,
 } from '../services/firestoreService';
 import {
-  authorizeGoogleFit,
-  getGoogleFitStatus,
-  syncGoogleFitSteps,
-} from '../services/googleFitService';
+  openHealthConnectSettings,
+  type PermissionRequestOutcome,
+  requestPermissions as requestHealthPermissions,
+  syncSteps,
+} from '../services/healthService';
+import { loadPreferences } from '../services/preferencesService';
 import {
-  ensureHealthConnectReady,
-  getHistoricalStepsFromHealthConnect,
-  getTodayStepsFromHealthConnect,
-  hasHealthConnectPermission,
-} from '../services/healthConnectService';
-import { storageService } from '../services/storageService';
-import { setNativeStepCount, setNativeStepGoal } from '../services/stepService';
+  cancelDailyReminder,
+  scheduleDailyReminder,
+} from '../services/reminderService';
+import {
+  schedulePeriodicSync,
+  setNativeStepCount,
+  setNativeStepGoal,
+  startBackgroundStepTracking,
+} from '../services/stepService';
 import type { DailyLog } from '../store/types';
 import { useHealthStore } from '../store/useHealthStore';
 import { getTodayKey } from '../utils/date';
-import { showErrorAlert } from '../utils/userFeedback';
 
-type SyncPayload = {
+type WaterPayload = {
   date: string;
-  steps: number;
   water: number;
-  stepGoal: number;
   waterGoal: number;
   waterEntries: Array<{ id: string; amount: number; timestamp: string }>;
 };
 
-const HC_REFRESH_MS = 15 * 60 * 1000; // 15 minutes
-const FIRESTORE_SAVE_DEBOUNCE_MS = 1500;
+const BG_SYNC_INTERVAL_MINUTES = 15;
+const FIRESTORE_WATER_SAVE_DEBOUNCE_MS = 1500;
 
-const toSyncKey = (payload: SyncPayload): string =>
-  JSON.stringify({
-    date: payload.date,
-    steps: payload.steps,
-    water: payload.water,
-    stepGoal: payload.stepGoal,
-    waterGoal: payload.waterGoal,
-    waterEntries: payload.waterEntries.map(entry => `${entry.id}:${entry.amount}`),
+// Play Store link for the standalone Health Connect app (needed on Android
+// <14; on Android 14+ it's built into the system).
+const HC_PLAY_STORE_URL =
+  'market://details?id=com.google.android.apps.healthdata';
+const HC_PLAY_STORE_WEB_URL =
+  'https://play.google.com/store/apps/details?id=com.google.android.apps.healthdata';
+
+const openPlayStoreForHealthConnect = () => {
+  Linking.openURL(HC_PLAY_STORE_URL).catch(() => {
+    Linking.openURL(HC_PLAY_STORE_WEB_URL).catch(() => {});
   });
+};
+
+/**
+ * Surface a user-facing alert describing exactly what went wrong with the
+ * Health Connect permission flow and what the user can do about it. This is
+ * the "if not give allowance then app may not work properly" message.
+ */
+const showPermissionOutcomeAlert = (outcome: PermissionRequestOutcome) => {
+  if (outcome.ok) {
+    return;
+  }
+  switch (outcome.reason) {
+    case 'notifications_denied':
+      Alert.alert(
+        'Notifications disabled',
+        'WellSync uses notifications to show your step count in real time. ' +
+          'You can enable them later from system settings, but the step ' +
+          'notification will not appear until you do.',
+      );
+      return;
+    case 'hc_not_installed':
+      Alert.alert(
+        'Install Health Connect',
+        'WellSync needs the Health Connect app to read your step data. ' +
+          'Without it, the dashboard will not be able to track your steps.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Install', onPress: openPlayStoreForHealthConnect },
+        ],
+      );
+      return;
+    case 'hc_needs_update':
+      Alert.alert(
+        'Update Health Connect',
+        'Your Health Connect app is outdated. Please update it from the Play ' +
+          'Store so WellSync can sync your step data.',
+        [
+          { text: 'Later', style: 'cancel' },
+          { text: 'Update', onPress: openPlayStoreForHealthConnect },
+        ],
+      );
+      return;
+    case 'hc_unsupported':
+      Alert.alert(
+        'Health Connect not supported',
+        'This device does not support Health Connect. WellSync cannot sync ' +
+          'step data here — dashboard values may be inaccurate.',
+      );
+      return;
+    case 'steps_permission_denied':
+      Alert.alert(
+        'Steps permission required',
+        'WellSync cannot read your step count without your permission. ' +
+          'The dashboard will show stale or zero data until you grant access. ' +
+          'You can grant it from Health Connect settings.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Open settings', onPress: () => openHealthConnectSettings() },
+        ],
+      );
+      return;
+    case 'error':
+    default:
+      Alert.alert(
+        'Permission error',
+        'Something went wrong while asking for step permissions. Please try ' +
+          'again later — the app may show inaccurate data until then.',
+      );
+  }
+};
 
 const toISODateKey = (value: Date): string => value.toISOString().slice(0, 10);
 
@@ -64,73 +138,104 @@ const getDateRangeWindow = (days: number): { startDate: string; endDate: string 
   };
 };
 
+/**
+ * Central sync coordinator. Runs once per authenticated session and:
+ *
+ *   1. Loads the user's profile + daily logs from Firestore (instant UI).
+ *   2. Subscribes to today's `steps/{date}` doc for real-time multi-device sync.
+ *   3. Asks Health Connect for permission and schedules the background
+ *      WorkManager job so step counts stay fresh even when the app is closed.
+ *   4. Debounces writes of water / goals back to Firestore.
+ *
+ * Step writes are handled inside the HC sync flow (`syncSteps`) — this hook
+ * never writes steps directly.
+ */
 export const useHealthSync = (): void => {
   const { user, isAuthenticated } = useAuth();
   const activeUser = isAuthenticated ? user : null;
   const hydrateDailyData = useHealthStore(state => state.hydrateDailyData);
-  const setGoals = useHealthStore(state => state.setGoals);
   const setSteps = useHealthStore(state => state.setSteps);
+  const setGoals = useHealthStore(state => state.setGoals);
+  const setPreferences = useHealthStore(state => state.setPreferences);
+  const addWater = useHealthStore(state => state.addWater);
   const markCloudSync = useHealthStore(state => state.markCloudSync);
 
-  const lastRemoteSyncKey = useRef('');
-  const isApplyingRemoteUpdate = useRef(false);
-  const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const firestoreDisabledRef = useRef(false);
-  const didShowGoogleFitFallbackRef = useRef(false);
+  const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastPushedStepsRef = useRef<number>(-1);
-  const lastStepSourceRef = useRef<StepSource>('sensor');
+  const isApplyingRemoteStepsRef = useRef(false);
 
   useEffect(() => {
     if (!activeUser) {
       return;
     }
 
-    const dateKey = getTodayKey();
+    const uid = activeUser.uid;
+    const todayKey = getTodayKey();
     let isMounted = true;
-    let unsubscribeRemote: (() => void) | null = null;
-    let hcInterval: ReturnType<typeof setInterval> | null = null;
-    let appStateSub: { remove: () => void } | null = null;
+    let unsubscribeSteps: (() => void) | null = null;
+    let unsubscribeDaily: (() => void) | null = null;
 
-    const pushStepsToNativeIfNewer = (steps: number) => {
-      const normalized = Math.max(0, Math.floor(steps));
-      if (normalized === lastPushedStepsRef.current) {
+    const pushStepsToNativeIfNewer = (value: number) => {
+      const next = Math.max(0, Math.floor(value));
+      if (next === lastPushedStepsRef.current) {
         return;
       }
-      lastPushedStepsRef.current = normalized;
-      setNativeStepCount(normalized).catch(() => {});
-    };
-
-    const applyHealthConnectSnapshot = async (): Promise<number | null> => {
-      if (!(await ensureHealthConnectReady())) {
-        return null;
-      }
-      if (!(await hasHealthConnectPermission())) {
-        return null;
-      }
-      const hcSteps = await getTodayStepsFromHealthConnect();
-      if (hcSteps == null) {
-        return null;
-      }
-
-      lastStepSourceRef.current = 'health_connect';
-      isApplyingRemoteUpdate.current = true;
-      // Health Connect is authoritative — trust its value directly.
-      setSteps(hcSteps, dateKey);
-      isApplyingRemoteUpdate.current = false;
-
-      pushStepsToNativeIfNewer(hcSteps);
-      return hcSteps;
+      lastPushedStepsRef.current = next;
+      setNativeStepCount(next).catch(() => {});
     };
 
     const bootstrap = async () => {
-      let remoteDaily = null;
-      let remoteGoals = null;
+      // STEP 1 — Ask for permissions FIRST, before any long-running Firestore
+      // work, so the Health Connect prompt is guaranteed to surface while the
+      // activity is still fresh and visible. Surface a targeted alert for
+      // each failure mode so the user always knows why data may look wrong.
+      if (Platform.OS === 'android') {
+        const outcome = await requestHealthPermissions().catch(
+          (error): PermissionRequestOutcome => ({ ok: false, reason: 'error', error }),
+        );
+        if (!isMounted) {
+          return;
+        }
+        if (!outcome.ok) {
+          showPermissionOutcomeAlert(outcome);
+        }
+      }
 
+      // STEP 2 — Firestore-first hydrate so the dashboard has SOMETHING to
+      // show instantly (even if the HC read is slow or the user just denied).
+      let remoteGoals: Partial<{ stepGoal: number; waterGoal: number }> | null = null;
       try {
-        [remoteDaily, remoteGoals] = await Promise.all([
-          getDailyData(activeUser.uid, dateKey),
-          getUserGoals(activeUser.uid),
+        const [remoteDaily, goals, remoteStepsToday, remotePrefs] = await Promise.all([
+          getDailyData(uid, todayKey),
+          getUserGoals(uid),
+          getStepsEntry(uid, todayKey),
+          loadPreferences(uid),
         ]);
+        remoteGoals = goals;
+
+        if (isMounted && goals) {
+          setGoals(goals, todayKey);
+        }
+
+        if (isMounted && remotePrefs) {
+          setPreferences(remotePrefs);
+          // Apply the reminder side-effect to match the persisted preference.
+          if (remotePrefs.reminderEnabled) {
+            scheduleDailyReminder(remotePrefs.reminderTime).catch(() => {});
+          } else {
+            cancelDailyReminder().catch(() => {});
+          }
+        }
+        if (isMounted && remoteDaily) {
+          hydrateDailyData(remoteDaily, { dateKey: todayKey, mergeStrategy: 'max' });
+        }
+        if (isMounted && remoteStepsToday != null) {
+          isApplyingRemoteStepsRef.current = true;
+          setSteps(remoteStepsToday, todayKey);
+          isApplyingRemoteStepsRef.current = false;
+          pushStepsToNativeIfNewer(remoteStepsToday);
+        }
       } catch {
         firestoreDisabledRef.current = true;
       }
@@ -139,225 +244,102 @@ export const useHealthSync = (): void => {
         return;
       }
 
-      if (remoteGoals) {
-        isApplyingRemoteUpdate.current = true;
-        setGoals(remoteGoals, dateKey);
-        isApplyingRemoteUpdate.current = false;
-      }
-
+      // History for the weekly / monthly charts — steps table + dailyLogs.
       if (!firestoreDisabledRef.current) {
-        const { startDate, endDate } = getDateRangeWindow(365);
-        const remoteDailyHistory = await getDailyLogsRange(
-          activeUser.uid,
-          startDate,
-          endDate,
-        );
-        if (isMounted) {
-          const historyEntries = Object.entries(remoteDailyHistory).sort(
-            ([left], [right]) => left.localeCompare(right),
-          );
-          if (historyEntries.length > 0) {
-            isApplyingRemoteUpdate.current = true;
-            historyEntries.forEach(([date, dailyLog]: [string, DailyLog]) => {
-              hydrateDailyData(dailyLog, { dateKey: date, mergeStrategy: 'max' });
-            });
-            isApplyingRemoteUpdate.current = false;
-            markCloudSync();
-          }
-        }
-      }
-
-      if (remoteDaily) {
-        const localState = useHealthStore.getState();
-        const mergedPayload: SyncPayload = {
-          date: dateKey,
-          steps: Math.max(localState.steps, remoteDaily.steps),
-          water: Math.max(localState.water, remoteDaily.water),
-          stepGoal: remoteDaily.stepGoal ?? localState.stepGoal,
-          waterGoal: remoteDaily.waterGoal ?? localState.waterGoal,
-          waterEntries: [
-            ...(localState.waterEntriesByDate[dateKey] ?? []),
-            ...(remoteDaily.waterEntries ?? []),
-          ].filter(
-            (entry, index, source) =>
-              source.findIndex(candidate => candidate.id === entry.id) === index,
-          ),
-        };
-
-        isApplyingRemoteUpdate.current = true;
-        hydrateDailyData(mergedPayload, { dateKey, mergeStrategy: 'max' });
-        pushStepsToNativeIfNewer(mergedPayload.steps);
-        markCloudSync();
-        isApplyingRemoteUpdate.current = false;
-        lastRemoteSyncKey.current = toSyncKey(mergedPayload);
-      }
-
-      // Health Connect is the PRIMARY source. Authorize + pull today's snapshot.
-      const hcReady = await ensureHealthConnectReady();
-      if (hcReady) {
-        await applyHealthConnectSnapshot();
-        // Backfill last 30 days from Health Connect history.
         const { startDate, endDate } = getDateRangeWindow(30);
-        const hcHistory = await getHistoricalStepsFromHealthConnect(startDate, endDate);
-        if (isMounted && hcHistory) {
-          isApplyingRemoteUpdate.current = true;
-          Object.entries(hcHistory).forEach(([date, steps]) => {
+        const [stepsHistory, dailyLogs] = await Promise.all([
+          getStepsRange(uid, startDate, endDate),
+          getDailyLogsRange(uid, startDate, endDate),
+        ]);
+        if (isMounted) {
+          Object.entries(stepsHistory).forEach(([date, stepsForDay]) => {
             hydrateDailyData(
-              { date, steps },
+              { date, steps: stepsForDay },
               { dateKey: date, mergeStrategy: 'max' },
             );
           });
-          isApplyingRemoteUpdate.current = false;
+          Object.entries(dailyLogs).forEach(([date, dailyLog]: [string, DailyLog]) => {
+            hydrateDailyData(dailyLog, { dateKey: date, mergeStrategy: 'max' });
+          });
+          markCloudSync();
         }
       }
 
-      // Google Fit remains a secondary / legacy fallback (only when HC is
-      // unavailable on the device). It does NOT override HC values.
-      if (!hcReady) {
-        const googleFitAuthorized = await authorizeGoogleFit();
-        if (!googleFitAuthorized && !didShowGoogleFitFallbackRef.current) {
-          didShowGoogleFitFallbackRef.current = true;
-          showErrorAlert(
-            'Google Fit sync is unavailable right now. We will continue tracking steps from your device.',
-            'Google Fit Unavailable',
-          );
-        }
-        const googleFitStatus = await getGoogleFitStatus();
-        const localStepHistory = useHealthStore.getState().stepsHistory;
-        const restoredSteps = await syncGoogleFitSteps({
-          userId: activeUser.uid,
-          days: 365,
-          localStepsByDate: localStepHistory,
-        });
-        if (googleFitStatus.available && googleFitStatus.authorized) {
-          await storageService.set(
-            storageService.keys.GOOGLE_FIT_LAST_RESTORE_SYNC_AT,
-            new Date().toISOString(),
-          );
-        }
-
-        if (isMounted) {
-          const entries = Object.entries(restoredSteps);
-          if (entries.length > 0) {
-            lastStepSourceRef.current = 'google_fit';
-            isApplyingRemoteUpdate.current = true;
-            entries.forEach(([date, steps]) => {
-              hydrateDailyData(
-                { date, steps },
-                { dateKey: date, mergeStrategy: 'max' },
-              );
-            });
-            const todaySynced = restoredSteps[dateKey];
-            if (todaySynced && todaySynced > 0) {
-              pushStepsToNativeIfNewer(todaySynced);
+      // STEP 3 — Real-time listener on today's canonical steps doc.
+      if (!firestoreDisabledRef.current) {
+        unsubscribeSteps = listenStepsEntry(
+          uid,
+          stepsForDay => {
+            if (!isMounted || stepsForDay == null) {
+              return;
             }
-            isApplyingRemoteUpdate.current = false;
-          }
-        }
-      }
+            isApplyingRemoteStepsRef.current = true;
+            setSteps(stepsForDay, todayKey);
+            isApplyingRemoteStepsRef.current = false;
+            pushStepsToNativeIfNewer(stepsForDay);
+            markCloudSync();
+          },
+          todayKey,
+        );
 
-      if (isMounted && !firestoreDisabledRef.current) {
-        unsubscribeRemote = listenToDailyData(
-          activeUser.uid,
+        unsubscribeDaily = listenToDailyData(
+          uid,
           dailyLog => {
             if (!isMounted || !dailyLog) {
               return;
             }
-
-            const localState = useHealthStore.getState();
-            const mergedPayload: SyncPayload = {
-              date: dateKey,
-              steps: Math.max(localState.steps, dailyLog.steps),
-              water: Math.max(localState.water, dailyLog.water),
-              stepGoal: dailyLog.stepGoal,
-              waterGoal: dailyLog.waterGoal,
-              waterEntries: [
-                ...(localState.waterEntriesByDate[dateKey] ?? []),
-                ...(dailyLog.waterEntries ?? []),
-              ].filter(
-                (entry, index, source) =>
-                  source.findIndex(candidate => candidate.id === entry.id) === index,
-              ),
-            };
-
-            const nextKey = toSyncKey(mergedPayload);
-            if (nextKey === lastRemoteSyncKey.current) {
-              return;
-            }
-
-            isApplyingRemoteUpdate.current = true;
-            hydrateDailyData(mergedPayload, { dateKey, mergeStrategy: 'max' });
-            pushStepsToNativeIfNewer(mergedPayload.steps);
-            markCloudSync();
-            isApplyingRemoteUpdate.current = false;
-            lastRemoteSyncKey.current = nextKey;
+            hydrateDailyData(dailyLog, { dateKey: todayKey, mergeStrategy: 'max' });
           },
-          dateKey,
+          todayKey,
         );
       }
 
-      // Periodic Health Connect refresh — keeps the store aligned with the
-      // authoritative source while the app is in the foreground.
-      hcInterval = setInterval(() => {
-        applyHealthConnectSnapshot().catch(() => {});
-      }, HC_REFRESH_MS);
+      // STEP 4 — Start the foreground notification service + background
+      // WorkManager. These also require POST_NOTIFICATIONS / ACTIVITY_RECOGNITION
+      // which we already asked for above.
+      await startBackgroundStepTracking().catch(() => false);
+      await setNativeStepGoal(
+        remoteGoals?.stepGoal ?? useHealthStore.getState().stepGoal,
+      ).catch(() => {});
+      await schedulePeriodicSync(BG_SYNC_INTERVAL_MINUTES).catch(() => {});
 
-      // Also refresh whenever the app returns to the foreground.
-      appStateSub = AppState.addEventListener(
-        'change',
-        (next: AppStateStatus) => {
-          if (next === 'active') {
-            applyHealthConnectSnapshot().catch(() => {});
-          }
-        },
-      );
+      // STEP 5 — Immediate HC sync so the dashboard is current before the
+      // first WorkManager tick (which won't run for at least 15 min).
+      syncSteps(uid).catch(() => {});
     };
 
     bootstrap().catch(() => {
       firestoreDisabledRef.current = true;
     });
 
-    setNativeStepGoal(useHealthStore.getState().stepGoal).catch(() => {});
-
+    // Debounced write-back for non-step fields (water + goals). Step writes
+    // are owned by the HC sync path and never travel this route, preventing
+    // the feedback loop that used to drive the "steps jumping" bug.
     const unsubscribeStore = useHealthStore.subscribe((state, previousState) => {
       if (state.stepGoal !== previousState.stepGoal) {
         setNativeStepGoal(state.stepGoal).catch(() => {});
       }
-      if (state.steps !== previousState.steps) {
-        // Push to native only when value ACTUALLY changes to a new number.
-        // This avoids the JS ↔ native feedback loop from sensor events.
-        pushStepsToNativeIfNewer(state.steps);
-      }
 
-      if (firestoreDisabledRef.current) {
+      if (firestoreDisabledRef.current || isApplyingRemoteStepsRef.current) {
         return;
       }
 
-      const payload: SyncPayload = {
-        date: dateKey,
-        steps: state.steps,
+      const waterChanged =
+        state.water !== previousState.water ||
+        state.waterGoal !== previousState.waterGoal ||
+        state.stepGoal !== previousState.stepGoal ||
+        state.waterEntriesByDate[todayKey] !== previousState.waterEntriesByDate[todayKey];
+
+      if (!waterChanged) {
+        return;
+      }
+
+      const payload: WaterPayload = {
+        date: todayKey,
         water: state.water,
-        stepGoal: state.stepGoal,
         waterGoal: state.waterGoal,
-        waterEntries: state.waterEntriesByDate[dateKey] ?? [],
+        waterEntries: state.waterEntriesByDate[todayKey] ?? [],
       };
-      const previousPayload: SyncPayload = {
-        date: dateKey,
-        steps: previousState.steps,
-        water: previousState.water,
-        stepGoal: previousState.stepGoal,
-        waterGoal: previousState.waterGoal,
-        waterEntries: previousState.waterEntriesByDate[dateKey] ?? [],
-      };
-
-      const nextKey = toSyncKey(payload);
-      if (nextKey === toSyncKey(previousPayload)) {
-        return;
-      }
-
-      if (!isMounted || isApplyingRemoteUpdate.current || nextKey === lastRemoteSyncKey.current) {
-        return;
-      }
 
       if (saveTimeout.current) {
         clearTimeout(saveTimeout.current);
@@ -366,24 +348,26 @@ export const useHealthSync = (): void => {
       saveTimeout.current = setTimeout(async () => {
         try {
           await Promise.all([
-            saveDailyData(activeUser.uid, payload, dateKey),
-            saveDailyStepsMerged(
-              activeUser.uid,
-              dateKey,
-              payload.steps,
-              lastStepSourceRef.current,
+            saveDailyData(
+              uid,
+              {
+                water: payload.water,
+                waterGoal: payload.waterGoal,
+                waterEntries: payload.waterEntries,
+                stepGoal: state.stepGoal,
+              },
+              todayKey,
             ),
-            saveGoals(activeUser.uid, {
-              stepGoal: payload.stepGoal,
-              waterGoal: payload.waterGoal,
+            saveGoals(uid, {
+              stepGoal: state.stepGoal,
+              waterGoal: state.waterGoal,
             }),
           ]);
           markCloudSync();
-          lastRemoteSyncKey.current = nextKey;
         } catch {
           firestoreDisabledRef.current = true;
         }
-      }, FIRESTORE_SAVE_DEBOUNCE_MS);
+      }, FIRESTORE_WATER_SAVE_DEBOUNCE_MS);
     });
 
     return () => {
@@ -391,12 +375,17 @@ export const useHealthSync = (): void => {
       if (saveTimeout.current) {
         clearTimeout(saveTimeout.current);
       }
-      if (hcInterval) {
-        clearInterval(hcInterval);
-      }
-      appStateSub?.remove();
-      unsubscribeRemote?.();
+      unsubscribeSteps?.();
+      unsubscribeDaily?.();
       unsubscribeStore();
     };
-  }, [activeUser, hydrateDailyData, markCloudSync, setGoals, setSteps]);
+  }, [
+    activeUser,
+    addWater,
+    hydrateDailyData,
+    markCloudSync,
+    setGoals,
+    setPreferences,
+    setSteps,
+  ]);
 };

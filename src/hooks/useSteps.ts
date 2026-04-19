@@ -1,24 +1,22 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 
-import {
-  readTodaySteps,
-  refreshStepsNow,
-  requestHealthConnectAccess,
-  requestPermissions,
-  startBackgroundStepTracking,
-  subscribeToSteps,
-  type StepSourceName,
-} from '../services/stepService';
+import { useAuth } from '../context/AuthContext';
+import { getTodaySteps, syncSteps } from '../services/healthService';
+import { setNativeStepCount } from '../services/stepService';
 import { useHealthStore } from '../store/useHealthStore';
 import { calculateProgress } from '../utils/calculations';
 import { getTodayKey } from '../utils/date';
 
-// Periodic refresh when the app is in foreground. The native foreground service
-// handles background tracking; this just keeps the UI aligned with Health Connect.
+/**
+ * Foreground refresh cadence. WorkManager handles the 15-minute background
+ * job; this shorter interval is just so the dashboard stays live while the
+ * user has the app open.
+ */
 const FOREGROUND_REFRESH_MS = 60_000;
 
 export function useSteps(enabled = true) {
+  const { user } = useAuth();
   const steps = useHealthStore(state => state.steps);
   const goal = useHealthStore(state => state.stepGoal);
   const setSteps = useHealthStore(state => state.setSteps);
@@ -27,31 +25,17 @@ export function useSteps(enabled = true) {
   );
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
 
-  // Only promote the store value when the new reading is STRICTLY GREATER or
-  // when it comes from an authoritative source (Health Connect). This prevents
-  // the "0 → 432 → 0" jumps caused by mixing sensor resets with stale reads.
-  const applyStepUpdate = useCallback(
-    (next: number, source: StepSourceName) => {
+  const applyAuthoritativeSteps = useCallback(
+    (next: number) => {
       const current = useHealthStore.getState().steps;
-      const today = getTodayKey();
-
       if (next === current) {
         return;
       }
-
-      // Health Connect is authoritative — trust it even if it's lower
-      // (e.g. device cleared a session, or the user is on a new day).
-      if (source === 'health_connect') {
-        setSteps(next, today);
-        return;
-      }
-
-      // Sensor / cache fallback: monotonic within a day to avoid the step-jump
-      // bug where the sensor briefly reports a stale low value and overwrites
-      // the dashboard with a regression.
-      if (next > current) {
-        setSteps(next, today);
-      }
+      // Health Connect is authoritative: trust its value directly. No merge,
+      // no max — if HC reports 480 after previously reporting 500 (because a
+      // duplicate entry was de-duped), we follow.
+      setSteps(next, getTodayKey());
+      setNativeStepCount(next).catch(() => {});
     },
     [setSteps],
   );
@@ -63,69 +47,50 @@ export function useSteps(enabled = true) {
     checkAndHandleDayRollover();
 
     let mounted = true;
-    let stopSubscription: (() => void) | null = null;
     let refreshInterval: ReturnType<typeof setInterval> | null = null;
 
-    const bootstrap = async () => {
-      const runtimePermission = await requestPermissions();
-      if (!mounted) {
+    const refresh = async () => {
+      const todaySteps = await getTodaySteps();
+      if (!mounted || todaySteps == null) {
         return;
       }
-      setHasPermission(runtimePermission);
-
-      // Best-effort Health Connect access request (Android 14+). If declined
-      // we fall through to sensor-only mode — app still works.
-      await requestHealthConnectAccess().catch(() => false);
-
-      // Keep the native foreground service running so notification + background
-      // tracking survive app close / device reboot.
-      await startBackgroundStepTracking().catch(() => false);
-
-      const initial = await readTodaySteps();
-      if (mounted && initial.steps >= 0) {
-        applyStepUpdate(initial.steps, initial.source);
+      applyAuthoritativeSteps(todaySteps);
+      if (user?.uid) {
+        syncSteps(user.uid).catch(() => {});
       }
-
-      stopSubscription = subscribeToSteps(({ steps: nextSteps, source }) => {
-        if (!mounted) {
-          return;
-        }
-        applyStepUpdate(nextSteps, source);
-      });
-
-      refreshInterval = setInterval(() => {
-        refreshStepsNow()
-          .then(({ steps: latest, source }) => applyStepUpdate(latest, source))
-          .catch(() => {});
-      }, FOREGROUND_REFRESH_MS);
     };
 
-    bootstrap().catch(() => {
-      setHasPermission(false);
+    refresh().catch(() => {});
+
+    refreshInterval = setInterval(() => {
+      refresh().catch(() => {});
+    }, FOREGROUND_REFRESH_MS);
+
+    const sub = AppState.addEventListener('change', next => {
+      if (next === 'active') {
+        refresh().catch(() => {});
+      }
     });
 
     return () => {
       mounted = false;
-      stopSubscription?.();
       if (refreshInterval) {
         clearInterval(refreshInterval);
       }
+      sub.remove();
     };
-  }, [applyStepUpdate, checkAndHandleDayRollover, enabled]);
+  }, [applyAuthoritativeSteps, checkAndHandleDayRollover, enabled, user?.uid]);
 
+  // Surface permission state for the UI (badge / prompt). Not critical —
+  // requestPermissions() happens centrally in the bootstrap flow.
   useEffect(() => {
     if (!enabled) {
       return;
     }
-    const subscription = AppState.addEventListener('change', nextState => {
-      if (nextState === 'active') {
-        refreshStepsNow()
-          .then(({ steps: latest, source }) => applyStepUpdate(latest, source))
-          .catch(() => {});
-      }
-    });
-    return () => subscription.remove();
-  }, [applyStepUpdate, enabled]);
+    getTodaySteps()
+      .then(result => setHasPermission(result != null))
+      .catch(() => setHasPermission(false));
+  }, [enabled]);
 
   const progress = calculateProgress(steps, goal);
   const remaining = Math.max(0, goal - steps);
@@ -134,9 +99,11 @@ export function useSteps(enabled = true) {
   const distanceKm = useMemo(() => Number((steps * 0.0008).toFixed(2)), [steps]);
 
   const refreshSteps = useCallback(async () => {
-    const { steps: latest, source } = await refreshStepsNow();
-    applyStepUpdate(latest, source);
-  }, [applyStepUpdate]);
+    const next = await getTodaySteps();
+    if (next != null) {
+      applyAuthoritativeSteps(next);
+    }
+  }, [applyAuthoritativeSteps]);
 
   return {
     steps,
@@ -147,7 +114,6 @@ export function useSteps(enabled = true) {
     calories,
     distanceKm,
     hasPermission,
-    requestPermissions,
     refreshSteps,
   } as const;
 }

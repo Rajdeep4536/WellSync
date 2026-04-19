@@ -3,7 +3,7 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import React, { useMemo } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Clock3, ChevronRight, Droplets, Flame, Footprints, MapPin, TrendingUp } from 'lucide-react-native';
+import { Clock3, ChevronRight, Droplets, Flame, Footprints, MapPin, Minus, TrendingUp } from 'lucide-react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Svg, { Polyline } from 'react-native-svg';
 
@@ -12,7 +12,7 @@ import { Screen } from '../../../components/common/Screen';
 import { AppRootStackParamList } from '../../../navigation/types';
 import { useHealthStore } from '../../../store/useHealthStore';
 import { theme } from '../../../theme';
-import { formatDistance, formatNumber } from '../../../utils/format';
+import { formatDistance, formatNumber, formatTrendDelta, type TrendDelta } from '../../../utils/format';
 import {
   getActiveMinutesFromSteps,
   getCaloriesFromSteps,
@@ -23,8 +23,7 @@ type ActivityCardProps = {
   label: string;
   value: string;
   unit: string;
-  delta: number;
-  deltaPositive: boolean;
+  delta: TrendDelta;
   icon: React.ReactNode;
   sparkPoints: number[];
   sparkColor: string;
@@ -129,7 +128,6 @@ function ActivityCard({
   value,
   unit,
   delta,
-  deltaPositive,
   icon,
   sparkPoints,
   sparkColor,
@@ -137,6 +135,15 @@ function ActivityCard({
   iconGradient,
   onPress,
 }: ActivityCardProps) {
+  // When no baseline exists (e.g. first week of usage) we show a neutral
+  // muted indicator instead of a misleading up / down arrow in green / red.
+  const deltaColor = !delta.hasBaseline
+    ? theme.palette.textMuted
+    : delta.positive
+      ? theme.palette.success
+      : '#FF5A6C';
+  const DeltaIcon = !delta.hasBaseline ? Minus : TrendingUp;
+
   return (
     <Pressable onPress={onPress}>
       <LinearGradient colors={gradient} style={styles.activityCard}>
@@ -151,16 +158,9 @@ function ActivityCard({
               <Text style={styles.activityUnit}> {unit}</Text>
             </View>
             <View style={styles.deltaRow}>
-              <TrendingUp
-                size={11}
-                color={deltaPositive ? theme.palette.success : '#FF5A6C'}
-              />
-              <Text
-                style={[
-                  styles.deltaText,
-                  { color: deltaPositive ? theme.palette.success : '#FF5A6C' },
-                ]}>
-                {Math.abs(delta).toFixed(1)}% vs last week
+              <DeltaIcon size={11} color={deltaColor} />
+              <Text style={[styles.deltaText, { color: deltaColor }]}>
+                {delta.label}
               </Text>
             </View>
           </View>
@@ -196,17 +196,19 @@ export function TrendsScreen() {
   const totalSteps = sum(thisWeek);
   const prevTotalSteps = sum(lastWeek);
 
-  const stepsDelta = ((totalSteps - prevTotalSteps) / Math.max(prevTotalSteps, 1)) * 100;
   const calories = getCaloriesFromSteps(totalSteps);
   const prevCalories = getCaloriesFromSteps(prevTotalSteps);
-  const caloriesDelta = ((calories - prevCalories) / Math.max(prevCalories, 1)) * 100;
   const distance = getDistanceFromSteps(totalSteps);
   const prevDistance = getDistanceFromSteps(prevTotalSteps);
-  const distanceDelta = ((distance - prevDistance) / Math.max(prevDistance, 0.01)) * 100;
   const activeMinutes = getActiveMinutesFromSteps(totalSteps);
   const prevActiveMinutes = getActiveMinutesFromSteps(prevTotalSteps);
-  const activeDelta =
-    ((activeMinutes - prevActiveMinutes) / Math.max(prevActiveMinutes, 1)) * 100;
+
+  // User-friendly week-over-week deltas: caps at 999+, and renders
+  // "New this week" when there's no previous-week baseline to divide by.
+  const stepsDelta = formatTrendDelta(totalSteps, prevTotalSteps);
+  const caloriesDelta = formatTrendDelta(calories, prevCalories);
+  const distanceDelta = formatTrendDelta(distance, prevDistance);
+  const activeDelta = formatTrendDelta(activeMinutes, prevActiveMinutes);
 
   const bestDayIndex =
     thisWeek.length === 0
@@ -242,7 +244,6 @@ export function TrendsScreen() {
         value={formatNumber(totalSteps)}
         unit="steps"
         delta={stepsDelta}
-        deltaPositive={stepsDelta >= 0}
         icon={<Footprints color="#FFFFFF" size={15} />}
         sparkPoints={thisWeek}
         sparkColor="#FF4A63"
@@ -256,7 +257,6 @@ export function TrendsScreen() {
         value={formatNumber(calories)}
         unit="kcal"
         delta={caloriesDelta}
-        deltaPositive={caloriesDelta >= 0}
         icon={<Flame color="#FFFFFF" size={15} />}
         sparkPoints={thisWeek.map(getCaloriesFromSteps)}
         sparkColor="#FF9A3D"
@@ -270,7 +270,6 @@ export function TrendsScreen() {
         value={distance.toFixed(1)}
         unit="km"
         delta={distanceDelta}
-        deltaPositive={distanceDelta >= 0}
         icon={<MapPin color="#FFFFFF" size={15} />}
         sparkPoints={thisWeek.map(getDistanceFromSteps)}
         sparkColor="#3D84FF"
@@ -284,7 +283,6 @@ export function TrendsScreen() {
         value={formatNumber(activeMinutes)}
         unit="min"
         delta={activeDelta}
-        deltaPositive={activeDelta >= 0}
         icon={<Clock3 color="#FFFFFF" size={15} />}
         sparkPoints={thisWeek.map(getActiveMinutesFromSteps)}
         sparkColor="#2CD77E"

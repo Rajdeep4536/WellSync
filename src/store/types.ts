@@ -11,6 +11,25 @@ export type GoalSettings = {
   waterGoal: number;
 };
 
+/** User-configurable UX preferences. Persisted in Firestore + AsyncStorage. */
+export type AppPreferences = {
+  /** Target body weight in kilograms (used by the Weight card on Home). */
+  targetWeight: number;
+  /** When false, the Streak card is hidden from the Home screen. */
+  showStreak: boolean;
+  /** Daily reminder notification. */
+  reminderEnabled: boolean;
+  /** Reminder time in 24h "HH:mm" format. */
+  reminderTime: string;
+};
+
+export const DEFAULT_PREFERENCES: AppPreferences = {
+  targetWeight: 72,
+  showStreak: true,
+  reminderEnabled: false,
+  reminderTime: '09:00',
+};
+
 export type DailyHistoryEntry = {
   steps: number;
   water: number;
@@ -37,10 +56,12 @@ export type HealthState = {
   dailyLogs: Record<string, DailyLog>;
   lastTrackedDate: string;
   lastCloudSyncAt?: string;
+  preferences: AppPreferences;
 
   setSteps: (value: number, dateKey?: string) => void;
   addWater: (ml: number, options?: { dateKey?: string; timestamp?: string }) => void;
   setGoals: (goals: Partial<GoalSettings>, dateKey?: string) => void;
+  setPreferences: (patch: Partial<AppPreferences>) => void;
   hydrateDailyData: (
     payload: Partial<DailyLog>,
     options?: { dateKey?: string; mergeStrategy?: 'replace' | 'max' },

@@ -11,6 +11,9 @@ import { ReportsScreen } from '../modules/reports/screens/ReportsScreen';
 import { SettingsScreen } from '../modules/settings/screens/SettingsScreen';
 import { ChangePasswordScreen } from '../modules/settings/screens/ChangePasswordScreen';
 import { HelpSupportScreen } from '../modules/settings/screens/HelpSupportScreen';
+import { ManageAccountScreen } from '../modules/settings/screens/ManageAccountScreen';
+import { AddWidgetScreen } from '../modules/settings/screens/AddWidgetScreen';
+import { MoreSettingsScreen } from '../modules/settings/screens/MoreSettingsScreen';
 import { AddWaterScreen } from '../modules/water/screens/AddWaterScreen';
 import { WaterOverviewScreen } from '../modules/water/screens/WaterOverviewScreen';
 import { WaterSettingsScreen } from '../modules/water/screens/WaterSettingsScreen';
@@ -89,6 +92,9 @@ export function AppNavigator() {
         <RootStack.Screen name="Reports" component={ReportsScreen} />
         <RootStack.Screen name="ChangePassword" component={ChangePasswordScreen} />
         <RootStack.Screen name="HelpSupport" component={HelpSupportScreen} />
+        <RootStack.Screen name="ManageAccount" component={ManageAccountScreen} />
+        <RootStack.Screen name="AddWidget" component={AddWidgetScreen} />
+        <RootStack.Screen name="MoreSettings" component={MoreSettingsScreen} />
       </RootStack.Navigator>
     </NavigationContainer>
   );

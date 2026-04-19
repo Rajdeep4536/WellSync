@@ -1,56 +1,39 @@
-import { NativeEventEmitter, NativeModules, PermissionsAndroid, Platform } from 'react-native';
+/**
+ * Thin bridge over the native foreground service that owns the persistent
+ * step notification. This file deliberately has NO step-reading logic — the
+ * only source of truth for step counts is `healthService.ts` (Health Connect).
+ *
+ * What this file does:
+ *   - Exposes permission helpers for POST_NOTIFICATIONS.
+ *   - Pushes a step count to the native service so the notification updates.
+ *   - Pushes a goal to the native service so the progress bar reflects it.
+ *   - Starts / stops the foreground service and the periodic background sync.
+ */
 
-import { getTodayKey } from '../utils/date';
-import {
-  ensureHealthConnectReady,
-  getTodayStepsFromHealthConnect,
-  hasHealthConnectPermission,
-  requestHealthConnectPermissions,
-} from './healthConnectService';
-import { storageService } from './storageService';
+import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
 
-const STEP_CACHE_KEY = storageService.keys.STEP_CACHE;
-
-type StepHistoryCache = Record<string, number>;
 type StepNativeModule = {
   start: () => Promise<void>;
   stop: () => Promise<void>;
-  getSteps: () => Promise<number>;
   isEnabled: () => Promise<boolean>;
   setGoal: (goal: number) => Promise<void>;
   setSteps: (steps: number) => Promise<void>;
+  schedulePeriodicSync?: (intervalMinutes: number) => Promise<void>;
+  cancelPeriodicSync?: () => Promise<void>;
 };
 
-export type StepSourceName = 'health_connect' | 'sensor' | 'cache';
-
 const stepNative = NativeModules.StepService as StepNativeModule | undefined;
-const stepEmitter = stepNative ? new NativeEventEmitter(NativeModules.StepService) : null;
 
-export const normalizeSteps = (value: number | null | undefined): number => {
-  if (value == null || !Number.isFinite(value) || Number.isNaN(value)) {
+const normalize = (value: number): number => {
+  if (!Number.isFinite(value) || Number.isNaN(value)) {
     return 0;
   }
   return Math.max(0, Math.floor(value));
 };
 
-const readCache = async (): Promise<StepHistoryCache> => {
-  try {
-    return await storageService.get<StepHistoryCache>(STEP_CACHE_KEY, {});
-  } catch {
-    return {};
-  }
-};
-
-const writeCache = async (next: StepHistoryCache): Promise<void> => {
-  await storageService.set(STEP_CACHE_KEY, next);
-};
-
 export const hasNotificationPermission = async (): Promise<boolean> => {
-  if (Platform.OS !== 'android') {
-    return false;
-  }
-  if (Platform.Version < 33) {
-    return true;
+  if (Platform.OS !== 'android' || Platform.Version < 33) {
+    return Platform.OS === 'android';
   }
   return PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
 };
@@ -71,103 +54,6 @@ export const requestNotificationPermission = async (): Promise<boolean> => {
   return result === PermissionsAndroid.RESULTS.GRANTED;
 };
 
-export const requestPermissions = async (): Promise<boolean> => {
-  if (Platform.OS !== 'android') {
-    return false;
-  }
-
-  if (!(await requestNotificationPermission())) {
-    return false;
-  }
-
-  if (Platform.Version < 29) {
-    return true;
-  }
-
-  const alreadyGranted = await PermissionsAndroid.check(
-    PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION,
-  );
-  if (alreadyGranted) {
-    return true;
-  }
-  const status = await PermissionsAndroid.request(
-    PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION,
-  );
-  return status === PermissionsAndroid.RESULTS.GRANTED;
-};
-
-export const loadCachedSteps = async (
-  dateKey = getTodayKey(),
-): Promise<number> => {
-  const cache = await readCache();
-  return normalizeSteps(cache[dateKey] ?? 0);
-};
-
-export const saveCachedSteps = async (
-  steps: number,
-  dateKey = getTodayKey(),
-): Promise<void> => {
-  const cache = await readCache();
-  const prev = normalizeSteps(cache[dateKey] ?? 0);
-  const next = normalizeSteps(steps);
-  // Monotonic within a day — avoid stomping a higher value with a stale lower one.
-  if (next === prev) {
-    return;
-  }
-  cache[dateKey] = Math.max(prev, next);
-  await writeCache(cache);
-};
-
-const getSensorSteps = async (): Promise<number | null> => {
-  if (Platform.OS !== 'android' || !stepNative) {
-    return null;
-  }
-  try {
-    return normalizeSteps(await stepNative.getSteps());
-  } catch {
-    return null;
-  }
-};
-
-/**
- * Single-source read. Precedence:
- *   1. Health Connect (authoritative; same value shown by Google Fit / Samsung Health)
- *   2. Native sensor (live fallback — may reset on reboot, so never persisted alone)
- *   3. Local cache (last known value for continuity)
- *
- * Returns both the resolved step count and the source it came from so callers
- * can decide whether to persist (Health Connect → yes, sensor → UI only).
- */
-export const readTodaySteps = async (): Promise<{
-  steps: number;
-  source: StepSourceName;
-}> => {
-  if (Platform.OS !== 'android') {
-    return { steps: 0, source: 'cache' };
-  }
-
-  if (await ensureHealthConnectReady()) {
-    const hc = await getTodayStepsFromHealthConnect();
-    if (hc != null && hc >= 0) {
-      return { steps: normalizeSteps(hc), source: 'health_connect' };
-    }
-  }
-
-  const sensor = await getSensorSteps();
-  if (sensor != null && sensor > 0) {
-    return { steps: sensor, source: 'sensor' };
-  }
-
-  const cached = await loadCachedSteps();
-  return { steps: cached, source: 'cache' };
-};
-
-/** Back-compat thin wrapper for code paths that don't need the source. */
-export const getTodaySteps = async (): Promise<number> => {
-  const { steps } = await readTodaySteps();
-  return steps;
-};
-
 export const isBackgroundStepTrackingEnabled = async (): Promise<boolean> => {
   if (Platform.OS !== 'android' || !stepNative) {
     return false;
@@ -183,11 +69,33 @@ export const startBackgroundStepTracking = async (): Promise<boolean> => {
   if (Platform.OS !== 'android' || !stepNative) {
     return false;
   }
-  if (!(await requestPermissions())) {
+  // POST_NOTIFICATIONS: needed for the ongoing step notification.
+  // ACTIVITY_RECOGNITION: Android 14+ gates foregroundServiceType="health"
+  // on holding this permission, even if the app never reads the sensor.
+  // Without it, StepTrackingService.onCreate() throws SecurityException.
+  if (!(await requestNotificationPermission())) {
     return false;
   }
-  await stepNative.start();
-  return true;
+  if (Platform.Version >= 29) {
+    const granted = await PermissionsAndroid.check(
+      PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION,
+    );
+    if (!granted) {
+      const result = await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION,
+      );
+      if (result !== PermissionsAndroid.RESULTS.GRANTED) {
+        // User denied — don't crash by trying to start the foreground service.
+        return false;
+      }
+    }
+  }
+  try {
+    await stepNative.start();
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 export const stopBackgroundStepTracking = async (): Promise<boolean> => {
@@ -203,88 +111,53 @@ export const setNativeStepGoal = async (goal: number): Promise<void> => {
     return;
   }
   try {
-    await stepNative.setGoal(goal);
+    await stepNative.setGoal(normalize(goal));
   } catch {
-    // Non-critical: notification will still work with its last cached goal.
+    // Non-critical: notification will keep its last cached goal.
   }
 };
 
 /**
- * Push the authoritative step count (from Health Connect or merged cloud value)
- * into the native foreground service so the notification displays the SAME
- * number the dashboard shows.
+ * Push the authoritative Health Connect step count to the native service so
+ * the foreground notification displays the SAME number the dashboard shows.
  */
 export const setNativeStepCount = async (steps: number): Promise<void> => {
   if (Platform.OS !== 'android' || !stepNative) {
     return;
   }
   try {
-    await stepNative.setSteps(normalizeSteps(steps));
+    await stepNative.setSteps(normalize(steps));
   } catch {
-    // Non-critical: notification can continue using sensor values.
+    // Non-critical: notification keeps its last known value.
   }
 };
-
-export const requestHealthConnectAccess = async (): Promise<boolean> => {
-  if (Platform.OS !== 'android') {
-    return false;
-  }
-  if (!(await ensureHealthConnectReady())) {
-    return false;
-  }
-  if (await hasHealthConnectPermission()) {
-    return true;
-  }
-  return requestHealthConnectPermissions();
-};
-
-type StepUpdate = { steps: number; source: StepSourceName };
 
 /**
- * Subscribe to live step updates. Emits whenever:
- *   - Native foreground service reports a new sensor tick (push)
- *   - App resumes and we fetch a fresh Health Connect snapshot (caller-driven)
+ * Ask Android to schedule a periodic background sync that reads from Health
+ * Connect → Firestore every `intervalMinutes`. The native layer uses
+ * WorkManager + HeadlessJsTaskService to run the JS sync task.
  *
- * There is NO JS-side polling and NO duplicate listeners. The caller decides
- * when to trigger a refresh (typically on focus / interval in useHealthSync).
+ * WorkManager enforces a minimum interval of 15 minutes, so values below that
+ * are clamped by the native side.
  */
-export const subscribeToSteps = (
-  callback: (update: StepUpdate) => void,
-): (() => void) => {
-  let canceled = false;
-  let eventSubscription: { remove: () => void } | null = null;
-
-  const emit = (steps: number, source: StepSourceName) => {
-    if (canceled) {
-      return;
-    }
-    const normalized = normalizeSteps(steps);
-    saveCachedSteps(normalized, getTodayKey()).catch(() => {});
-    callback({ steps: normalized, source });
-  };
-
-  if (stepEmitter) {
-    eventSubscription = stepEmitter.addListener(
-      'StepServiceUpdate',
-      (event: { steps?: number }) => emit(event?.steps ?? 0, 'sensor'),
-    );
+export const schedulePeriodicSync = async (intervalMinutes = 15): Promise<void> => {
+  if (Platform.OS !== 'android' || !stepNative?.schedulePeriodicSync) {
+    return;
   }
-
-  // Kick off one async read so the caller has a value as soon as possible.
-  // Health Connect takes precedence; sensor is a fallback for live UI.
-  readTodaySteps()
-    .then(({ steps, source }) => emit(steps, source))
-    .catch(() => {});
-
-  return () => {
-    canceled = true;
-    eventSubscription?.remove();
-  };
+  try {
+    await stepNative.schedulePeriodicSync(intervalMinutes);
+  } catch {
+    // Non-critical.
+  }
 };
 
-/** Exposed for debug / manual refresh flows. */
-export const refreshStepsNow = async (): Promise<StepUpdate> => {
-  const { steps, source } = await readTodaySteps();
-  await saveCachedSteps(steps, getTodayKey());
-  return { steps, source };
+export const cancelPeriodicSync = async (): Promise<void> => {
+  if (Platform.OS !== 'android' || !stepNative?.cancelPeriodicSync) {
+    return;
+  }
+  try {
+    await stepNative.cancelPeriodicSync();
+  } catch {
+    // Non-critical.
+  }
 };

@@ -4,9 +4,6 @@ export const storageService = {
   keys: {
     HEALTH_STORE: 'vital-track-store-v2',
     LAST_RESET_DATE: 'vt:last_reset_date',
-    STEP_CACHE: 'vt:steps:daily-cache-v3',
-    STEP_BASELINE: 'vt:steps:baseline-v2',
-    GOOGLE_FIT_LAST_RESTORE_SYNC_AT: 'vt:google_fit:last_restore_sync_at',
     WATER_REMINDER_SCHEDULED_IDS: 'vt:water:scheduled_ids:v1',
     NOTIFICATION_SETTINGS: 'vt:notification:settings:v1',
   } as const,

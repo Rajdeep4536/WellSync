@@ -9,11 +9,10 @@
     "start": "react-native start --port 8082",
     "test": "jest",
     "typecheck": "tsc --noEmit",
-    "clean": "cd android && ./gradlew clean -x externalNativeBuildCleanRelease && cd ../",
-    "build": "cd android && ./gradlew clean -x externalNativeBuildCleanRelease && ./gradlew assembleRelease && cd ../"
+    "clean": "cd android && ./gradlew clean -x externalNativeBuildCleanRelease -x externalNativeBuildCleanDebug -x externalNativeBuildCleanDebugOptimized && cd ../",
+    "build": "cd android && ./gradlew clean -x externalNativeBuildCleanRelease -x externalNativeBuildCleanDebug -x externalNativeBuildCleanDebugOptimized && ./gradlew assembleRelease && cd ../"
   },
   "dependencies": {
-    "@dongminyu/react-native-step-counter": "^0.3.0",
     "@notifee/react-native": "^9.1.8",
     "@react-native-async-storage/async-storage": "^2.2.0",
     "@react-native-community/datetimepicker": "^9.1.0",
@@ -29,7 +28,6 @@
     "react": "19.2.3",
     "react-native": "0.84.0",
     "react-native-gesture-handler": "^2.28.0",
-    "react-native-google-fit": "^0.22.1",
     "react-native-health-connect": "^3.4.0",
     "react-native-linear-gradient": "^2.8.3",
     "react-native-safe-area-context": "^5.5.2",
@@ -61,3 +59,4 @@
     "node": ">= 22.11.0"
   }
 }
+

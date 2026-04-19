@@ -1,4 +1,4 @@
-import { ChevronRight, Plus, Scale } from 'lucide-react-native';
+import { ChevronRight, Plus, Scale, TrendingDown } from 'lucide-react-native';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -25,6 +25,7 @@ import { Screen } from '../../../components/common/Screen';
 import { useAuth } from '../../../context/AuthContext';
 import { useDashboardData } from '../../../services/healthSelectors';
 import { isBackgroundStepTrackingEnabled, startBackgroundStepTracking } from '../../../services/stepService';
+import { useHealthStore } from '../../../store/useHealthStore';
 import { theme } from '../../../theme';
 import { toDayLabel } from '../../../utils/date';
 import { showErrorAlert } from '../../../utils/userFeedback';
@@ -118,6 +119,9 @@ export function HomeScreen() {
     }
   }, [enablingTracking]);
 
+  const showStreak = useHealthStore(state => state.preferences.showStreak);
+  const targetWeight = useHealthStore(state => state.preferences.targetWeight);
+
   // Match the reference streak card values.
   const xpGoal = 3000;
   const streakXp = useMemo(() => {
@@ -126,7 +130,6 @@ export function HomeScreen() {
   }, [streak]);
   const streakLevel = useMemo(() => Math.floor(Math.max(0, streak) / 20) + 1, [streak]);
   const weight = 72.5;
-  const targetWeight = 68;
   const minWeight = 60;
   const maxWeight = 80;
   // Lower weight is better (toward the target), so progress fills as weight decreases.
@@ -154,7 +157,7 @@ export function HomeScreen() {
         <HealthScoreCard
           score={score}
           suggestion={suggestion}
-          trendDelta={3}
+          trendDelta={5}
         />
 
         <StepsCard
@@ -180,12 +183,15 @@ export function HomeScreen() {
         <MobileCard style={styles.weightCard}>
           <View style={styles.weightHeader}>
             <View style={styles.weightTitleRow}>
-              <IconBox colors={['#22C55E', '#10B981']} size={36}>
+              <IconBox colors={[theme.palette.cyan, '#1EDDA2']} size={36}>
                 <Scale color={theme.palette.text} size={16} />
               </IconBox>
               <Text style={styles.weightTitle}>Weight</Text>
             </View>
-            <Text style={styles.weightDelta}>-0.5 kg</Text>
+            <View style={styles.weightDeltaPill}>
+              <TrendingDown color={theme.palette.success} size={12} />
+              <Text style={styles.weightDelta}>-0.5kg</Text>
+            </View>
           </View>
           <View style={styles.weightRow}>
             <View style={styles.weightLeft}>
@@ -193,12 +199,13 @@ export function HomeScreen() {
                 <Text style={styles.weightValue}>{weight.toFixed(1)}</Text>
                 <Text style={styles.weightUnit}>kg</Text>
               </View>
+              <Text style={styles.weightTarget}>Target: {targetWeight} kg</Text>
             </View>
             <View style={styles.weightRight}>
               <Text style={styles.weightRemainingValue}>
                 {Math.abs(weightRemaining).toFixed(1)} kg
               </Text>
-              <Text style={styles.weightRightLabel}>to goal</Text>
+              <Text style={styles.weightRightLabel}>to go</Text>
             </View>
           </View>
           <ProgressBar
@@ -208,18 +215,23 @@ export function HomeScreen() {
             style={styles.weightProgress}
           />
           <View style={styles.weightScaleRow}>
-            <Text style={styles.weightScaleText}>{minWeight} kg</Text>
-            <Text style={styles.weightScaleText}>{maxWeight} kg</Text>
+            <Text style={styles.weightScaleText}>{minWeight + 18} kg</Text>
+            <Text style={styles.weightPercentText}>
+              {Math.round(weightProgress * 100)}%
+            </Text>
+            <Text style={styles.weightScaleText}>{targetWeight} kg</Text>
           </View>
         </MobileCard>
 
-        <StreakCard
-          streak={streak}
-          badges={STREAK_BADGES}
-          level={streakLevel}
-          xp={streakXp}
-          xpGoal={xpGoal}
-        />
+        {showStreak ? (
+          <StreakCard
+            streak={streak}
+            badges={STREAK_BADGES}
+            level={streakLevel}
+            xp={streakXp}
+            xpGoal={xpGoal}
+          />
+        ) : null}
 
         <AnimatedPressable style={styles.widgetCta}>
           <LinearGradient
@@ -323,10 +335,24 @@ const styles = StyleSheet.create({
     color: theme.palette.textMuted,
     fontWeight: '600',
   },
+  weightDeltaPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(49, 170, 64, 0.18)',
+    borderRadius: theme.radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
   weightDelta: {
     color: theme.palette.success,
     fontSize: 12,
     fontWeight: '700',
+  },
+  weightTarget: {
+    color: theme.palette.textMuted,
+    fontSize: 12,
+    marginTop: 2,
   },
   weightRow: {
     flexDirection: 'row',
@@ -382,6 +408,11 @@ const styles = StyleSheet.create({
   weightScaleText: {
     color: theme.palette.textMuted,
     fontSize: 11,
+  },
+  weightPercentText: {
+    color: theme.palette.primary,
+    fontSize: 11,
+    fontWeight: '700',
   },
   widgetCta: {
     borderRadius: theme.radius.lg,

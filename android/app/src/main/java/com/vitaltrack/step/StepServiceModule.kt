@@ -5,12 +5,13 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 
+/**
+ * Bridge module exposing the foreground service and the periodic background
+ * sync scheduler to React Native. No step-reading methods — step values come
+ * from Health Connect through JS.
+ */
 class StepServiceModule(private val reactContext: ReactApplicationContext) :
   ReactContextBaseJavaModule(reactContext) {
-
-  init {
-    StepEventBridge.attach(reactContext)
-  }
 
   override fun getName(): String = "StepService"
 
@@ -31,15 +32,6 @@ class StepServiceModule(private val reactContext: ReactApplicationContext) :
       promise.resolve(null)
     } catch (e: Exception) {
       promise.reject("STEP_STOP_FAILED", e)
-    }
-  }
-
-  @ReactMethod
-  fun getSteps(promise: Promise) {
-    try {
-      promise.resolve(StepTrackingService.readTodaySteps(reactContext))
-    } catch (e: Exception) {
-      promise.reject("STEP_READ_FAILED", e)
     }
   }
 
@@ -65,10 +57,30 @@ class StepServiceModule(private val reactContext: ReactApplicationContext) :
   @ReactMethod
   fun setSteps(steps: Int, promise: Promise) {
     try {
-      StepTrackingService.updateSyncedSteps(reactContext, steps)
+      StepTrackingService.updateSteps(reactContext, steps)
       promise.resolve(null)
     } catch (e: Exception) {
       promise.reject("STEP_SET_STEPS_FAILED", e)
+    }
+  }
+
+  @ReactMethod
+  fun schedulePeriodicSync(intervalMinutes: Int, promise: Promise) {
+    try {
+      StepSyncWorker.schedule(reactContext, intervalMinutes.toLong())
+      promise.resolve(null)
+    } catch (e: Exception) {
+      promise.reject("STEP_SYNC_SCHEDULE_FAILED", e)
+    }
+  }
+
+  @ReactMethod
+  fun cancelPeriodicSync(promise: Promise) {
+    try {
+      StepSyncWorker.cancel(reactContext)
+      promise.resolve(null)
+    } catch (e: Exception) {
+      promise.reject("STEP_SYNC_CANCEL_FAILED", e)
     }
   }
 }

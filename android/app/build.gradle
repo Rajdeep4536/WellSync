@@ -85,6 +85,25 @@ android {
         versionCode 1
         versionName "1.0"
     }
+    splits {
+        abi {
+            enable true
+            reset()
+            include "arm64-v8a", "armeabi-v7a"
+            universalApk true
+        }
+    }
+
+    buildFeatures {
+        buildConfig true 
+    }
+    packagingOptions {
+    exclude "**/drawable-*/*.png"
+    exclude "**/raw/*"
+    jniLibs {
+        useLegacyPackaging true
+    }
+}
     signingConfigs {
         debug {
             storeFile file('debug.keystore')
@@ -93,15 +112,14 @@ android {
             keyPassword 'android'
         }
     }
-    buildTypes {
+   buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
+            minifyEnabled true
+            shrinkResources true 
             signingConfig signingConfigs.debug
-            minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
     }
@@ -113,6 +131,14 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:33.12.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
+
+    // WorkManager — backs StepSyncWorker (15-min periodic background sync).
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+
+    // Health Connect client — StepSyncWorker reads today's aggregated step
+    // count directly from Kotlin. Pin to the same version used by
+    // react-native-health-connect so the classpath doesn't diverge.
+    implementation("androidx.health.connect:connect-client:1.1.0-alpha11")
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")

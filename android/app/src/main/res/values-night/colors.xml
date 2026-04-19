@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark-mode override for the notification divider. -->
+    <color name="notif_divider_color">#40FFFFFF</color>
+</resources>

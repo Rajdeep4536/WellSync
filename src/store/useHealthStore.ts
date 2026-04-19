@@ -4,7 +4,14 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { storageService } from '../services/storageService';
 import { getTodayKey } from '../utils/date';
-import { CombinedDailyHistory, DailyLog, HealthState, WaterEntry } from './types';
+import {
+  AppPreferences,
+  CombinedDailyHistory,
+  DailyLog,
+  DEFAULT_PREFERENCES,
+  HealthState,
+  WaterEntry,
+} from './types';
 
 const toSafeNumber = (value: number): number => {
   if (!Number.isFinite(value) || Number.isNaN(value)) {
@@ -62,6 +69,7 @@ const INITIAL_STATE = {
   dailyLogs: {} as Record<string, DailyLog>,
   lastTrackedDate: INITIAL_DATE,
   lastCloudSyncAt: undefined as string | undefined,
+  preferences: { ...DEFAULT_PREFERENCES } as AppPreferences,
 };
 
 export const useHealthStore = create<HealthState>()(
@@ -144,6 +152,11 @@ export const useHealthStore = create<HealthState>()(
             dailyLogs: { ...state.dailyLogs, [dateKey]: nextLog },
           };
         }),
+
+      setPreferences: patch =>
+        set(state => ({
+          preferences: { ...state.preferences, ...patch },
+        })),
 
       hydrateDailyData: (payload, options) =>
         set(state => {
@@ -270,6 +283,7 @@ export const useHealthStore = create<HealthState>()(
           stepsHistory: { [getTodayKey()]: 0 },
           waterHistory: { [getTodayKey()]: 0 },
           waterEntriesByDate: { [getTodayKey()]: [] },
+          preferences: { ...DEFAULT_PREFERENCES },
         }),
     }),
     {

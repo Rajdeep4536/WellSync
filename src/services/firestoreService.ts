@@ -1,14 +1,12 @@
 import firestore, { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
 
 import type { AuthUser } from '../types/authUser';
-import { formatErrorMessage } from '../utils/errorMessages';
 import { getTodayKey } from '../utils/date';
 import type { DailyLog, GoalSettings, WaterEntry } from '../store/types';
 
 export type DailyLogData = DailyLog & {
   updatedAt?: FirebaseFirestoreTypes.FieldValue | string;
 };
-export type StepSource = 'sensor' | 'google_fit' | 'health_connect';
 export type WaterReminderSettings = {
   enabled: boolean;
   interval: number; // minutes
@@ -31,10 +29,7 @@ const userRootRef = (userId: string) => firestore().collection('users').doc(user
 const profileRef = (userId: string) => userRootRef(userId).collection('profile').doc('main');
 const dailyLogRef = (userId: string, dateKey = getTodayKey()) =>
   userRootRef(userId).collection('dailyLogs').doc(dateKey);
-const dailyStepsRef = (userId: string, dateKey = getTodayKey()) =>
-  userRootRef(userId).collection('dailySteps').doc(dateKey);
-// Spec path: users/{userId}/steps/{date} with { steps, lastSyncedAt, source }.
-// This is the canonical source-of-truth collection written by the step pipeline.
+// Canonical steps path: users/{uid}/steps/{YYYY-MM-DD} → { steps, updatedAt }.
 const stepsDocRef = (userId: string, dateKey = getTodayKey()) =>
   userRootRef(userId).collection('steps').doc(dateKey);
 const waterReminderRef = (userId: string) =>
@@ -293,40 +288,135 @@ export const listenToDailyData = (
   );
 };
 
-export const getSteps = async (
-  userId: string,
-  dateKey = getTodayKey(),
-): Promise<number | null> => {
-  const daily = await getDailyData(userId, dateKey);
-  return daily?.steps ?? null;
-};
+/**
+ * Steps document API — the CANONICAL step storage.
+ *
+ *   Path:   users/{userId}/steps/{YYYY-MM-DD}
+ *   Shape:  { steps: number, updatedAt: serverTimestamp, date: string }
+ *
+ * All step reads and writes in the app go through these helpers. Health
+ * Connect is the source of truth, so writes OVERWRITE (no merge-max) — if HC
+ * corrects a value downward, we respect that.
+ */
 
-export const saveSteps = async (
+export const saveStepsEntry = async (
   userId: string,
+  dateKey: string,
   steps: number,
-  dateKey = getTodayKey(),
-  source: StepSource = 'sensor',
-): Promise<{ success: boolean; error?: string }> => {
+): Promise<void> => {
+  if (!userId) {
+    return;
+  }
+  const payload = {
+    date: dateKey,
+    steps: Math.max(0, Math.round(steps)),
+    updatedAt: firestore.FieldValue.serverTimestamp(),
+  };
   try {
-    await Promise.all([
-      saveDailyData(userId, { steps }, dateKey),
-      saveDailyStepsMerged(userId, dateKey, steps, source),
-    ]);
-    return { success: true };
+    await withRetry('saveStepsEntry', () =>
+      stepsDocRef(userId, dateKey).set(payload, { merge: true }),
+    );
+    // Mirror into dailyLogs so the unified daily log view stays in sync.
+    await withRetry('saveStepsEntry:dailyLog', () =>
+      dailyLogRef(userId, dateKey).set(
+        {
+          date: dateKey,
+          userId,
+          steps: payload.steps,
+          updatedAt: firestore.FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      ),
+    ).catch(() => {});
   } catch (error) {
-    const message = formatErrorMessage(error);
-    return { success: false, error: message };
+    if (isPermissionDenied(error)) {
+      console.warn('[Firestore] saveStepsEntry skipped (permission denied).');
+      return;
+    }
+    throw error;
   }
 };
 
-export const listenSteps = (
+export const getStepsEntry = async (
+  userId: string,
+  dateKey = getTodayKey(),
+): Promise<number | null> => {
+  if (!userId) {
+    return null;
+  }
+  try {
+    const snapshot = await withRetry('getStepsEntry', () =>
+      stepsDocRef(userId, dateKey).get(),
+    );
+    if (!snapshot.exists()) {
+      return null;
+    }
+    const data = snapshot.data() as { steps?: number } | undefined;
+    return Math.max(0, Math.round(Number.isFinite(data?.steps) ? (data!.steps as number) : 0));
+  } catch (error) {
+    console.warn('[Firestore] getStepsEntry failed:', error);
+    return null;
+  }
+};
+
+export const getStepsRange = async (
+  userId: string,
+  startDate: string,
+  endDate: string,
+): Promise<Record<string, number>> => {
+  if (!userId) {
+    return {};
+  }
+  try {
+    const snapshot = await withRetry('getStepsRange', () =>
+      userRootRef(userId)
+        .collection('steps')
+        .where('date', '>=', startDate)
+        .where('date', '<=', endDate)
+        .get(),
+    );
+    const result: Record<string, number> = {};
+    snapshot.forEach(doc => {
+      const data = doc.data() as { date?: string; steps?: number };
+      const dateKey = data.date ?? doc.id;
+      if (!dateKey) return;
+      result[dateKey] = Math.max(
+        0,
+        Math.round(Number.isFinite(data.steps) ? (data.steps as number) : 0),
+      );
+    });
+    return result;
+  } catch (error) {
+    console.warn('[Firestore] getStepsRange failed:', error);
+    return {};
+  }
+};
+
+export const listenStepsEntry = (
   userId: string,
   callback: (steps: number | null) => void,
   dateKey = getTodayKey(),
-) =>
-  listenToDailyData(userId, data => {
-    callback(data?.steps ?? null);
-  }, dateKey);
+): (() => void) => {
+  if (!userId) {
+    return () => {};
+  }
+  return stepsDocRef(userId, dateKey).onSnapshot(
+    snapshot => {
+      if (!snapshot.exists()) {
+        callback(null);
+        return;
+      }
+      const data = snapshot.data() as { steps?: number } | undefined;
+      callback(
+        Math.max(0, Math.round(Number.isFinite(data?.steps) ? (data!.steps as number) : 0)),
+      );
+    },
+    error => {
+      console.warn('[Firestore] listenStepsEntry error:', error);
+      callback(null);
+    },
+  );
+};
 
 export const getUserGoals = async (
   userId: string,
@@ -345,43 +435,6 @@ export const getUserGoals = async (
   } catch (error) {
     console.warn('[Firestore] Failed to read goals:', error);
     return null;
-  }
-};
-
-export const getDailyStepsRange = async (
-  userId: string,
-  startDate: string,
-  endDate: string,
-): Promise<Record<string, number>> => {
-  if (!userId) {
-    return {};
-  }
-
-  try {
-    const snapshot = await withRetry('getDailyStepsRange', () =>
-      userRootRef(userId)
-        .collection('dailySteps')
-        .where('date', '>=', startDate)
-        .where('date', '<=', endDate)
-        .get(),
-    );
-
-    const result: Record<string, number> = {};
-    snapshot.forEach(doc => {
-      const data = doc.data() as { date?: string; steps?: number };
-      const dateKey = data.date ?? doc.id;
-      if (!dateKey) {
-        return;
-      }
-      result[dateKey] = Math.max(
-        0,
-        Math.round(Number.isFinite(data.steps) ? (data.steps as number) : 0),
-      );
-    });
-    return result;
-  } catch (error) {
-    console.warn('[Firestore] Failed to read daily steps range:', error);
-    return {};
   }
 };
 
@@ -419,107 +472,6 @@ export const getDailyLogsRange = async (
   }
 };
 
-export const saveDailyStepsMerged = async (
-  userId: string,
-  dateKey: string,
-  steps: number,
-  source: StepSource,
-): Promise<void> => {
-  if (!userId) {
-    return;
-  }
-
-  const nextSteps = Math.max(0, Math.round(steps));
-  try {
-    await withRetry('saveDailyStepsMerged', async () => {
-      await firestore().runTransaction(async tx => {
-        const [stepsSnapshot, logSnapshot, canonicalSnapshot] = await Promise.all([
-          tx.get(dailyStepsRef(userId, dateKey)),
-          tx.get(dailyLogRef(userId, dateKey)),
-          tx.get(stepsDocRef(userId, dateKey)),
-        ]);
-
-        const existingStepDoc =
-          (stepsSnapshot.data() as { steps?: number } | undefined)?.steps ?? 0;
-        const existingDailyLog =
-          (logSnapshot.data() as { steps?: number } | undefined)?.steps ?? 0;
-        const existingCanonical =
-          (canonicalSnapshot.data() as { steps?: number } | undefined)?.steps ?? 0;
-
-        // Health Connect is authoritative and can legitimately correct values
-        // downward (e.g. deduplication). For every other source we take the max
-        // to avoid regressions caused by race conditions.
-        const merged =
-          source === 'health_connect'
-            ? nextSteps
-            : Math.max(nextSteps, existingStepDoc, existingDailyLog, existingCanonical);
-
-        const now = firestore.FieldValue.serverTimestamp();
-
-        // Canonical spec path: users/{uid}/steps/{date} → { steps, lastSyncedAt }
-        tx.set(
-          stepsDocRef(userId, dateKey),
-          {
-            date: dateKey,
-            steps: merged,
-            source,
-            lastSyncedAt: now,
-          },
-          { merge: true },
-        );
-
-        tx.set(
-          dailyStepsRef(userId, dateKey),
-          {
-            date: dateKey,
-            steps: merged,
-            source,
-            updatedAt: now,
-          },
-          { merge: true },
-        );
-
-        tx.set(
-          dailyLogRef(userId, dateKey),
-          {
-            date: dateKey,
-            userId,
-            steps: merged,
-            updatedAt: now,
-          },
-          { merge: true },
-        );
-      });
-    });
-  } catch (error) {
-    // Avoid surfacing permission issues as unhandled promise rejections in UI.
-    if (isPermissionDenied(error)) {
-      console.warn('[Firestore] saveDailyStepsMerged skipped (permission denied).');
-      return;
-    }
-    throw error;
-  }
-};
-
-export const saveDailyStepsBatchMerged = async (
-  userId: string,
-  entries: Array<{ date: string; steps: number; source: StepSource }>,
-): Promise<void> => {
-  if (!userId || entries.length === 0) {
-    return;
-  }
-
-  for (const entry of entries) {
-    try {
-      await saveDailyStepsMerged(userId, entry.date, entry.steps, entry.source);
-    } catch (error) {
-      if (isPermissionDenied(error)) {
-        continue;
-      }
-      throw error;
-    }
-  }
-};
 
 export const getWaterReminderSettings = async (
   userId: string,
@@ -606,7 +558,7 @@ export const deleteUserFirestoreData = async (userId: string): Promise<void> => 
     return;
   }
   await withRetry('deleteUserFirestoreData', async () => {
-    const collections = ['dailyLogs', 'dailySteps', 'profile', 'settings'];
+    const collections = ['dailyLogs', 'dailySteps', 'steps', 'profile', 'settings'];
     for (const collectionName of collections) {
       await deleteCollectionDocs(userId, collectionName);
     }
