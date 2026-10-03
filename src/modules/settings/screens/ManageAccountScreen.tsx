@@ -1,29 +1,31 @@
-import { ChevronLeft, KeyRound, LogOut, Trash2 } from 'lucide-react-native';
+import { KeyRound, LogOut, Trash2, TriangleAlert } from 'lucide-react-native';
 import React, { useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import { AnimatedCard } from '../../../components/common/AnimatedCard';
-import { Screen } from '../../../components/common/Screen';
+import { GradientButton } from '../../../components/common/GradientButton';
+import { InputField } from '../../../components/common/InputField';
+import { ThemedHeader } from '../../../components/themed/ThemedHeader';
+import { ThemedListRow } from '../../../components/themed/ThemedListRow';
+import { ThemedModal } from '../../../components/themed/ThemedModal';
+import { ThemedScreen } from '../../../components/themed/ThemedScreen';
+import { ThemedSection } from '../../../components/themed/ThemedSection';
+import { ThemedStatusBar } from '../../../components/themed/ThemedStatusBar';
 import { useAuth } from '../../../context/AuthContext';
 import { deleteAccount } from '../../../services/authService';
 import { AppRootStackParamList } from '../../../navigation/types';
 import { useHealthStore } from '../../../store/useHealthStore';
-import { theme } from '../../../theme';
+import { makeStyles } from '../../../theme/makeStyles';
+import { useAppTheme } from '../../../theme/ThemeProvider';
+import { typeScale } from '../../../theme/tokens';
+import { appAlert } from '../../../utils/feedback';
 
 type Nav = NativeStackNavigationProp<AppRootStackParamList>;
 
 export function ManageAccountScreen() {
+  const { t } = useAppTheme();
+  const styles = useStyles();
   const navigation = useNavigation<Nav>();
   const { user, logout } = useAuth();
   const clearStore = useHealthStore(state => state.clearStore);
@@ -35,31 +37,40 @@ export function ManageAccountScreen() {
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
 
   const handleLogout = () => {
-    Alert.alert('Log out?', 'You will need to sign in again to access your data.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Log out',
-        style: 'destructive',
-        onPress: async () => {
-          setLoggingOut(true);
-          try {
-            await logout();
-          } finally {
-            setLoggingOut(false);
-          }
+    appAlert(
+      'Log out?',
+      'You will need to sign in again to access your data.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Log out',
+          style: 'destructive',
+          onPress: async () => {
+            setLoggingOut(true);
+            try {
+              await logout();
+            } finally {
+              setLoggingOut(false);
+            }
+          },
         },
-      },
-    ]);
+      ],
+      { variant: 'warning' },
+    );
   };
 
   const handleDelete = async () => {
     if (deleting) return;
     if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
-      Alert.alert('Delete Account', "Type 'DELETE' to confirm account removal.");
+      appAlert('Delete Account', "Type 'DELETE' to confirm account removal.", undefined, {
+        variant: 'warning',
+      });
       return;
     }
     if (user?.isPasswordProvider && !deletePassword.trim()) {
-      Alert.alert('Delete Account', 'Current password is required for account deletion.');
+      appAlert('Delete Account', 'Current password is required for account deletion.', undefined, {
+        variant: 'warning',
+      });
       return;
     }
 
@@ -72,7 +83,7 @@ export function ManageAccountScreen() {
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Unable to delete account at this time.';
-      Alert.alert('Delete Account Failed', message);
+      appAlert('Delete Account Failed', message, undefined, { variant: 'error' });
     } finally {
       setDeleting(false);
     }
@@ -80,186 +91,110 @@ export function ManageAccountScreen() {
 
   return (
     <>
-      <Screen>
-        <View style={styles.header}>
-          <Pressable style={styles.backButton} onPress={() => navigation.goBack()}>
-            <ChevronLeft color={theme.palette.text} size={20} />
-          </Pressable>
-          <Text style={styles.heading}>Manage account</Text>
-        </View>
+      <ThemedStatusBar />
+      <ThemedScreen backdrop>
+        <ThemedHeader
+          title="Manage account"
+          subtitle={user?.email ?? undefined}
+          onBack={() => navigation.goBack()}
+        />
 
-        <AnimatedCard>
-          <Pressable style={styles.row} onPress={() => navigation.navigate('ChangePassword')}>
-            <View style={styles.rowLeft}>
-              <View style={[styles.iconChip, { backgroundColor: '#60A5FA22' }]}>
-                <KeyRound color="#60A5FA" size={16} />
-              </View>
-              <Text style={styles.rowLabel}>Change password</Text>
-            </View>
-          </Pressable>
-          <View style={styles.divider} />
-          <Pressable style={styles.row} onPress={handleLogout} disabled={loggingOut}>
-            <View style={styles.rowLeft}>
-              <View style={[styles.iconChip, { backgroundColor: '#F5A62322' }]}>
-                <LogOut color="#F5A623" size={16} />
-              </View>
-              <Text style={styles.rowLabel}>Log out</Text>
-            </View>
-            {loggingOut ? <ActivityIndicator size="small" color={theme.palette.primary} /> : null}
-          </Pressable>
-          <View style={styles.divider} />
-          <Pressable
-            style={styles.row}
-            onPress={() => setDeleteModalVisible(true)}>
-            <View style={styles.rowLeft}>
-              <View style={[styles.iconChip, { backgroundColor: '#F28B9A22' }]}>
-                <Trash2 color="#F28B9A" size={16} />
-              </View>
-              <Text style={[styles.rowLabel, styles.rowLabelDestructive]}>
-                Delete account
-              </Text>
-            </View>
-          </Pressable>
-        </AnimatedCard>
-      </Screen>
+        <ThemedSection title="Security" index={1}>
+          <ThemedListRow
+            label="Change password"
+            sublabel="Update the password you sign in with"
+            Icon={KeyRound}
+            iconColor={t.rings.water.colors[0]}
+            onPress={() => navigation.navigate('ChangePassword')}
+          />
+          <ThemedListRow
+            label="Log out"
+            sublabel="Sign out of WellSync on this device"
+            Icon={LogOut}
+            iconColor={t.warning}
+            onPress={handleLogout}
+            disabled={loggingOut}
+            loading={loggingOut}
+            showChevron={false}
+          />
+        </ThemedSection>
 
-      <Modal
+        <ThemedSection
+          title="Danger zone"
+          index={2}
+          footer="Deleting your account permanently removes your profile and health data.">
+          <ThemedListRow
+            label="Delete account"
+            sublabel="Permanent and cannot be undone"
+            Icon={Trash2}
+            iconColor={t.primary}
+            destructive
+            onPress={() => setDeleteModalVisible(true)}
+            showChevron={false}
+          />
+        </ThemedSection>
+      </ThemedScreen>
+
+      <ThemedModal
         visible={deleteModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setDeleteModalVisible(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Delete account?</Text>
-            <Text style={styles.modalText}>
-              This action is permanent and cannot be undone. Type DELETE to continue.
-            </Text>
-            {user?.isPasswordProvider ? (
-              <TextInput
-                secureTextEntry
-                value={deletePassword}
-                onChangeText={setDeletePassword}
-                placeholder="Current password"
-                placeholderTextColor={theme.palette.textMuted}
-                style={styles.input}
-              />
-            ) : null}
-            <TextInput
-              autoCapitalize="characters"
-              value={deleteConfirmText}
-              onChangeText={setDeleteConfirmText}
-              placeholder="Type DELETE"
-              placeholderTextColor={theme.palette.textMuted}
-              style={styles.input}
+        onRequestClose={() => setDeleteModalVisible(false)}
+        Icon={TriangleAlert}
+        title="Delete account?"
+        subtitle="This action is permanent and cannot be undone. Type DELETE to continue.">
+        {user?.isPasswordProvider ? (
+          <InputField
+            label="Current password"
+            secureTextEntry
+            value={deletePassword}
+            onChangeText={setDeletePassword}
+            placeholder="Current password"
+          />
+        ) : null}
+        <InputField
+          label="Confirmation"
+          autoCapitalize="characters"
+          value={deleteConfirmText}
+          onChangeText={setDeleteConfirmText}
+          placeholder="Type DELETE"
+        />
+        <View style={styles.modalActions}>
+          {/* AnimatedPressable wraps the button, so flex lives on a plain View. */}
+          <View style={styles.modalButton}>
+            <GradientButton
+              title="Cancel"
+              variant="secondary"
+              onPress={() => setDeleteModalVisible(false)}
             />
-            <View style={styles.modalActions}>
-              <Pressable
-                style={styles.cancelButton}
-                onPress={() => setDeleteModalVisible(false)}>
-                <Text style={styles.cancelButtonText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                disabled={deleting}
-                style={({ pressed }) => [
-                  styles.deleteButton,
-                  (pressed || deleting) && styles.deleteButtonPressed,
-                ]}
-                onPress={handleDelete}>
-                {deleting ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.deleteButtonText}>Delete</Text>
-                )}
-              </Pressable>
-            </View>
+          </View>
+          <View style={styles.modalButton}>
+            <GradientButton
+              title="Delete"
+              variant="danger"
+              disabled={deleting}
+              loading={deleting}
+              onPress={handleDelete}
+              leftSlot={<Trash2 size={16} color={t.primaryText} />}
+            />
           </View>
         </View>
-      </Modal>
+        <Text style={styles.modalNote}>Your data cannot be recovered after deletion.</Text>
+      </ThemedModal>
     </>
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
+const useStyles = makeStyles(t => ({
+  modalActions: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-    marginBottom: 4,
+    gap: 10,
+    marginTop: 2,
   },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.palette.surfaceMuted,
-  },
-  heading: { color: theme.palette.text, fontSize: 24, fontWeight: '800' },
-  row: {
-    minHeight: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 4,
-  },
-  rowLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
-  iconChip: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rowLabel: { color: theme.palette.text, fontSize: 14, fontWeight: '600' },
-  rowLabelDestructive: { color: '#F28B9A' },
-  divider: { height: 1, backgroundColor: theme.palette.border, marginVertical: 4 },
-  modalBackdrop: {
+  modalButton: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 20,
   },
-  modalCard: {
-    width: '100%',
-    maxWidth: 420,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: theme.palette.border,
-    backgroundColor: theme.palette.surface,
-    padding: 18,
-    gap: 12,
+  modalNote: {
+    ...typeScale.caption,
+    color: t.textTertiary,
+    textAlign: 'center',
   },
-  modalTitle: { color: theme.palette.text, fontSize: 18, fontWeight: '800' },
-  modalText: { color: theme.palette.textMuted, fontSize: 13, lineHeight: 20 },
-  input: {
-    minHeight: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: theme.palette.border,
-    backgroundColor: theme.palette.surfaceMuted,
-    color: theme.palette.text,
-    paddingHorizontal: 12,
-    fontSize: 14,
-  },
-  modalActions: { flexDirection: 'row', gap: 10, justifyContent: 'flex-end' },
-  cancelButton: {
-    minHeight: 40,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.palette.surfaceMuted,
-  },
-  cancelButtonText: { color: theme.palette.text, fontSize: 13, fontWeight: '700' },
-  deleteButton: {
-    minHeight: 40,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#E5484D',
-  },
-  deleteButtonPressed: { opacity: 0.9 },
-  deleteButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
-});
+}));

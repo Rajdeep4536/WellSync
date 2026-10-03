@@ -3,13 +3,16 @@ import {
   type BottomTabBarProps,
 } from '@react-navigation/bottom-tabs';
 import { ChartColumnBig, Droplets, House, Settings } from 'lucide-react-native';
-import React, { memo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { memo, useEffect, useRef } from 'react';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useReduceMotion } from './auth/useReduceMotion';
 import { AnimatedPressable } from './common/AnimatedPressable';
-import { theme } from '../theme';
+import { useAppTheme } from '../theme/ThemeProvider';
+import { THEMED_ROUTES } from '../theme/themedRoutes';
+import { darkTokens, type ThemeTokens } from '../theme/tokens';
 
 type TabIcon = typeof House;
 
@@ -29,6 +32,8 @@ type TabItemProps = {
   label: string;
   Icon: TabIcon;
   focused: boolean;
+  tb: ThemeTokens;
+  reduceMotion: boolean;
   onPress: () => void;
   onLongPress: () => void;
 };
@@ -37,29 +42,80 @@ const TabItem = memo(function TabItem({
   label,
   Icon,
   focused,
+  tb,
+  reduceMotion,
   onPress,
   onLongPress,
 }: TabItemProps) {
+  const pill = useRef(new Animated.Value(focused ? 1 : 0)).current;
+  const isFirstRun = useRef(true);
+
+  useEffect(() => {
+    if (isFirstRun.current) {
+      isFirstRun.current = false;
+      return;
+    }
+    if (!focused || reduceMotion) {
+      pill.stopAnimation();
+      pill.setValue(focused ? 1 : 0);
+      return;
+    }
+    pill.setValue(0);
+    Animated.spring(pill, {
+      toValue: 1,
+      damping: 16,
+      stiffness: 220,
+      useNativeDriver: true,
+    }).start();
+  }, [focused, pill, reduceMotion]);
+
+  const pillStyle = {
+    opacity: pill.interpolate({
+      inputRange: [0, 1],
+      outputRange: [0, 1],
+      extrapolate: 'clamp' as const,
+    }),
+    transform: [
+      {
+        scale: pill.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }),
+      },
+    ],
+  };
+
+  const color = focused ? '#FFFFFF' : tb.tabInactive;
+
   return (
     <View style={styles.tabSlot}>
       <AnimatedPressable
         style={styles.tabButton}
         onPress={onPress}
-        onLongPress={onLongPress}>
+        onLongPress={onLongPress}
+        accessibilityRole="tab"
+        accessibilityLabel={label}
+        accessibilityState={{ selected: focused }}>
         <View style={styles.tabContent}>
           <View style={styles.iconWrap}>
             {focused ? (
-              <LinearGradient
-                colors={['#F94144', '#D31B00']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.activeIconBg}
-              />
+              <Animated.View style={[styles.activePill, pillStyle]}>
+                <LinearGradient
+                  colors={tb.primaryGradient}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.activePillFill}
+                />
+              </Animated.View>
             ) : null}
-            <Icon size={23} color={focused ? '#FFFFFF' : theme.palette.textMuted} />
+            <View style={focused ? styles.iconFocused : null}>
+              <Icon size={22} color={color} />
+            </View>
           </View>
           <Text
-            style={[styles.label, { color: focused ? '#FFFFFF' : theme.palette.textMuted }]}
+            style={[
+              styles.label,
+              focused
+                ? [styles.labelFocused, { color: tb.text }]
+                : { color: tb.tabInactive },
+            ]}
             numberOfLines={1}
             ellipsizeMode="tail">
             {label}
@@ -78,10 +134,24 @@ export const CustomTabBar = memo(function CustomTabBar({
   const insets = useSafeAreaInsets();
   const bottomPadding = Math.max(insets.bottom, 10);
   const onTabBarHeight = React.useContext(BottomTabBarHeightCallbackContext);
+  const { t } = useAppTheme();
+  const reduceMotion = useReduceMotion();
+  const focusedName = state.routes[state.index]?.name;
+  // Unmigrated (dark) screens keep the dark bar even in light mode.
+  const tb = focusedName && THEMED_ROUTES.has(focusedName) ? t : darkTokens;
+  const isLightBar = tb.scheme === 'light';
 
   return (
     <View
-      style={[styles.container, { paddingBottom: bottomPadding }]}
+      style={[
+        styles.container,
+        {
+          paddingBottom: bottomPadding,
+          backgroundColor: tb.tabBarBg,
+          borderTopColor: tb.tabBarBorder,
+        },
+        isLightBar ? styles.containerLightShadow : null,
+      ]}
       onLayout={e => onTabBarHeight?.(e.nativeEvent.layout.height)}>
       <View style={styles.tabRow}>
         {state.routes.map((route, index) => {
@@ -118,6 +188,8 @@ export const CustomTabBar = memo(function CustomTabBar({
               label={label}
               Icon={Icon}
               focused={isFocused}
+              tb={tb}
+              reduceMotion={reduceMotion}
               onPress={onPress}
               onLongPress={onLongPress}
             />
@@ -130,11 +202,16 @@ export const CustomTabBar = memo(function CustomTabBar({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: 'rgba(20,20,20,0.85)',
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.06)',
-    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 8,
     paddingHorizontal: 10,
+  },
+  containerLightShadow: {
+    shadowColor: '#1B2440',
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: -4 },
+    elevation: 8,
   },
   tabRow: {
     flexDirection: 'row',
@@ -161,34 +238,35 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    position: 'relative',
+    gap: 5,
     paddingVertical: 6,
   },
   iconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 52,
+    height: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
-    zIndex: 1,
   },
-  activeIconBg: {
+  activePill: {
     ...StyleSheet.absoluteFillObject,
-    borderRadius: 18,
-    shadowColor: '#F94144',
-    shadowOpacity: 0.32,
-    shadowOffset: { width: 0, height: 6 },
-    shadowRadius: 12,
-    elevation: 6,
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  activePillFill: {
+    flex: 1,
+    borderRadius: 16,
+  },
+  iconFocused: {
+    transform: [{ scale: 1.06 }],
   },
   label: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '500',
     textAlign: 'center',
     includeFontPadding: false,
-    zIndex: 1,
     maxWidth: '100%',
+  },
+  labelFocused: {
+    fontWeight: '600',
   },
 });

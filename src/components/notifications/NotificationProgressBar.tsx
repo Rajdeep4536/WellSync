@@ -2,8 +2,6 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 
-import { theme } from '../../theme';
-
 type NotificationProgressBarProps = {
   /** 0..1 */
   progress: number;

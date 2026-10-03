@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Alert, Linking, Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 
 import { useAuth } from '../context/AuthContext';
 import {
@@ -33,6 +33,7 @@ import {
 import type { DailyLog } from '../store/types';
 import { useHealthStore } from '../store/useHealthStore';
 import { getTodayKey } from '../utils/date';
+import { appAlert } from '../utils/feedback';
 
 type WaterPayload = {
   date: string;
@@ -68,15 +69,17 @@ const showPermissionOutcomeAlert = (outcome: PermissionRequestOutcome) => {
   }
   switch (outcome.reason) {
     case 'notifications_denied':
-      Alert.alert(
+      appAlert(
         'Notifications disabled',
         'WellSync uses notifications to show your step count in real time. ' +
           'You can enable them later from system settings, but the step ' +
           'notification will not appear until you do.',
+        undefined,
+        { variant: 'warning' },
       );
       return;
     case 'hc_not_installed':
-      Alert.alert(
+      appAlert(
         'Install Health Connect',
         'WellSync needs the Health Connect app to read your step data. ' +
           'Without it, the dashboard will not be able to track your steps.',
@@ -84,10 +87,11 @@ const showPermissionOutcomeAlert = (outcome: PermissionRequestOutcome) => {
           { text: 'Not now', style: 'cancel' },
           { text: 'Install', onPress: openPlayStoreForHealthConnect },
         ],
+        { variant: 'info' },
       );
       return;
     case 'hc_needs_update':
-      Alert.alert(
+      appAlert(
         'Update Health Connect',
         'Your Health Connect app is outdated. Please update it from the Play ' +
           'Store so WellSync can sync your step data.',
@@ -95,17 +99,20 @@ const showPermissionOutcomeAlert = (outcome: PermissionRequestOutcome) => {
           { text: 'Later', style: 'cancel' },
           { text: 'Update', onPress: openPlayStoreForHealthConnect },
         ],
+        { variant: 'info' },
       );
       return;
     case 'hc_unsupported':
-      Alert.alert(
+      appAlert(
         'Health Connect not supported',
         'This device does not support Health Connect. WellSync cannot sync ' +
           'step data here — dashboard values may be inaccurate.',
+        undefined,
+        { variant: 'warning' },
       );
       return;
     case 'steps_permission_denied':
-      Alert.alert(
+      appAlert(
         'Steps permission required',
         'WellSync cannot read your step count without your permission. ' +
           'The dashboard will show stale or zero data until you grant access. ' +
@@ -114,14 +121,17 @@ const showPermissionOutcomeAlert = (outcome: PermissionRequestOutcome) => {
           { text: 'Not now', style: 'cancel' },
           { text: 'Open settings', onPress: () => openHealthConnectSettings() },
         ],
+        { variant: 'warning' },
       );
       return;
     case 'error':
     default:
-      Alert.alert(
+      appAlert(
         'Permission error',
         'Something went wrong while asking for step permissions. Please try ' +
           'again later — the app may show inaccurate data until then.',
+        undefined,
+        { variant: 'error' },
       );
   }
 };

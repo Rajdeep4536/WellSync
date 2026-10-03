@@ -1,12 +1,14 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Droplets, Flame, Footprints, Star, Trophy } from 'lucide-react-native';
+import { Text, View } from 'react-native';
+import { Flame, Star, Trophy } from 'lucide-react-native';
 import LinearGradient from 'react-native-linear-gradient';
 
-import { theme } from '../../theme';
-import { AnimatedCard } from '../common/AnimatedCard';
 import { IconBox } from '../common/IconBox';
 import { ProgressBar } from '../common/ProgressBar';
+import { ThemedCard } from '../themed/ThemedCard';
+import { makeStyles } from '../../theme/makeStyles';
+import { useAppTheme } from '../../theme/ThemeProvider';
+import { typeScale } from '../../theme/tokens';
 
 type Badge = {
   id: string;
@@ -22,20 +24,11 @@ type StreakCardProps = {
   xp: number;
   xpGoal: number;
   delay?: number;
+  /** Entrance stagger index; defaults to round(delay / 40). */
+  index?: number;
 };
 
-// Colored badge icons shown on the right side of the Streak card. Order and
-// colors match the reference design — swap or extend as new milestones ship.
-const BADGE_TILES: Array<{
-  key: string;
-  Icon: React.ComponentType<{ size?: number; color?: string }>;
-  color: string;
-  bg: string;
-}> = [
-  { key: 'steps', Icon: Footprints, color: '#FFFFFF', bg: '#2E6BFF' },
-  { key: 'water', Icon: Droplets, color: '#FFFFFF', bg: '#22B8DB' },
-  { key: 'fire', Icon: Flame, color: '#FFFFFF', bg: '#F97316' },
-];
+const MAX_TILES = 4;
 
 export function StreakCard({
   streak,
@@ -44,62 +37,69 @@ export function StreakCard({
   xp,
   xpGoal,
   delay = 240,
+  index,
 }: StreakCardProps) {
+  const { t } = useAppTheme();
+  const styles = useStyles();
   const unlocked = badges.filter(badge => badge.unlocked);
-  const extra = Math.max(0, unlocked.length - BADGE_TILES.length);
+  const tiles = badges.slice(0, MAX_TILES);
 
   return (
-    <AnimatedCard delay={delay}>
-      <LinearGradient
-        colors={[theme.palette.surface, '#281810']}
-        style={styles.gradient}>
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <IconBox colors={[theme.palette.primary, theme.palette.accent]}>
-              <Flame color={theme.palette.text} size={16} />
-            </IconBox>
-            <View>
-              <Text style={styles.label}>Streak</Text>
-              <Text style={styles.level}>Level {level}</Text>
-            </View>
-          </View>
-          <View style={styles.trophyRow}>
-            <Trophy color="#FACC15" size={14} />
-            <Text style={styles.trophyText}>{unlocked.length} badges</Text>
+    <ThemedCard index={index ?? Math.round(delay / 40)} tint="streak">
+      <View style={styles.header}>
+        <View style={styles.headerLeft}>
+          <IconBox colors={[t.warning, t.accent]} size={36}>
+            <Flame color="#FFFFFF" size={18} />
+          </IconBox>
+          <View>
+            <Text style={styles.metric}>{streak} day streak</Text>
+            <Text style={styles.level}>Level {level}</Text>
           </View>
         </View>
-        <View style={styles.metricRow}>
-          <View style={styles.metricLeft}>
-            <View style={styles.metricValueRow}>
-              <Text style={styles.metric}>{streak}</Text>
-              <Text style={styles.metricUnit}>days</Text>
-            </View>
-            <Text style={styles.subtitle}>
-              {Math.max(0, 60 - streak)} days to 60 day milestone
-            </Text>
-          </View>
-          <View style={styles.badgeRow}>
-            {BADGE_TILES.map(tile => {
-              const TileIcon = tile.Icon;
-              return (
-                <View
-                  key={tile.key}
-                  style={[styles.badgeTile, { backgroundColor: tile.bg }]}>
-                  <TileIcon size={12} color={tile.color} />
-                </View>
-              );
-            })}
-            {extra > 0 ? (
-              <View style={[styles.badgeTile, styles.badgeTileMore]}>
-                <Text style={styles.moreText}>+{extra}</Text>
+        <View style={styles.trophyRow}>
+          <Trophy color={t.warning} size={14} />
+          <Text style={styles.trophyText}>{unlocked.length} badges</Text>
+        </View>
+      </View>
+
+      <View style={styles.badgeRow}>
+        {tiles.map(badge =>
+          badge.unlocked ? (
+            <LinearGradient
+              key={badge.id}
+              colors={[t.warning, t.primary]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.tileRing}>
+              <View style={styles.tileInner}>
+                <Text style={styles.tileEmoji}>{badge.emoji}</Text>
+                <Text style={styles.tileLabel} numberOfLines={1}>
+                  {badge.label}
+                </Text>
               </View>
-            ) : null}
-          </View>
-        </View>
+            </LinearGradient>
+          ) : (
+            <View key={badge.id} style={[styles.tileRing, styles.tileLocked]}>
+              <View style={styles.tileInner}>
+                <Text style={[styles.tileEmoji, styles.lockedEmoji]}>{badge.emoji}</Text>
+                <Text style={styles.tileLabel} numberOfLines={1}>
+                  {badge.label}
+                </Text>
+              </View>
+            </View>
+          ),
+        )}
+      </View>
+
+      <Text style={styles.subtitle}>
+        {Math.max(0, 60 - streak)} days to 60 day milestone
+      </Text>
+
+      <View style={styles.progressBlock}>
         <View style={styles.progressHeader}>
           <View style={styles.progressLabel}>
-            <Star color="#FACC15" size={12} />
-            <Text style={styles.progressLabelText}>EXPERIENCE</Text>
+            <Star color={t.warning} size={12} />
+            <Text style={styles.progressLabelText}>Experience</Text>
           </View>
           <Text style={styles.progressMeta}>
             {xp} / {xpGoal} XP
@@ -108,39 +108,35 @@ export function StreakCard({
         <ProgressBar
           progress={xp / xpGoal}
           height={6}
-          colors={[theme.palette.primary, theme.palette.accent]}
+          colors={[t.purple, t.primary]}
+          trackColor={t.surface3}
         />
-      </LinearGradient>
-    </AnimatedCard>
+      </View>
+    </ThemedCard>
   );
 }
 
-const styles = StyleSheet.create({
-  gradient: {
-    borderRadius: theme.radius.lg,
-    margin: -theme.spacing.md,
-    padding: theme.spacing.md,
-  },
+const useStyles = makeStyles(t => ({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: theme.spacing.md,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing.sm,
+    gap: 12,
+    flexShrink: 1,
   },
-  label: {
-    color: theme.palette.textMuted,
-    fontWeight: '600',
+  metric: {
+    ...typeScale.title2,
+    color: t.text,
   },
   level: {
-    color: theme.palette.primary,
-    fontSize: theme.typography.micro,
+    ...typeScale.caption,
     fontWeight: '700',
-    marginTop: 2,
+    color: t.primaryText,
+    marginTop: 1,
   },
   trophyRow: {
     flexDirection: 'row',
@@ -148,69 +144,53 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   trophyText: {
-    color: theme.palette.text,
-    fontSize: 12,
+    ...typeScale.caption,
     fontWeight: '700',
-  },
-  metricRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    marginBottom: theme.spacing.md,
-    gap: theme.spacing.md,
-  },
-  metricLeft: {
-    flex: 1,
-    minWidth: 0,
-  },
-  metricValueRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 6,
-  },
-  metric: {
-    color: theme.palette.primary,
-    fontSize: 44,
-    lineHeight: 48,
-    fontWeight: '800',
-  },
-  metricUnit: {
-    color: theme.palette.textMuted,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  subtitle: {
-    color: theme.palette.textMuted,
-    fontSize: theme.typography.caption,
-    lineHeight: 18,
-    marginTop: 4,
+    color: t.textSecondary,
   },
   badgeRow: {
     flexDirection: 'row',
+    gap: 8,
+  },
+  tileRing: {
+    flex: 1,
+    borderRadius: 16,
+    padding: 1.5,
+  },
+  tileLocked: {
+    backgroundColor: t.separator,
+  },
+  tileInner: {
+    borderRadius: 14.5,
+    backgroundColor: t.surface,
     alignItems: 'center',
-    gap: 6,
+    paddingVertical: 10,
+    gap: 2,
   },
-  badgeTile: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
+  tileEmoji: {
+    fontSize: 18,
+    lineHeight: 22,
   },
-  badgeTileMore: {
-    backgroundColor: theme.palette.surfaceSoft,
-    paddingHorizontal: 4,
+  lockedEmoji: {
+    opacity: 0.35,
   },
-  moreText: {
-    color: theme.palette.textSoft,
-    fontSize: 10,
-    fontWeight: '700',
+  tileLabel: {
+    ...typeScale.caption,
+    fontSize: 11,
+    color: t.textSecondary,
+  },
+  subtitle: {
+    ...typeScale.footnote,
+    color: t.textSecondary,
+    marginTop: -4,
+  },
+  progressBlock: {
+    gap: 8,
   },
   progressHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: theme.spacing.xs,
   },
   progressLabel: {
     flexDirection: 'row',
@@ -218,13 +198,12 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   progressLabelText: {
-    color: theme.palette.textMuted,
-    fontSize: theme.typography.micro,
-    fontWeight: '700',
+    ...typeScale.overline,
+    color: t.textSecondary,
   },
   progressMeta: {
-    color: theme.palette.text,
-    fontSize: theme.typography.caption,
+    ...typeScale.caption,
     fontWeight: '700',
+    color: t.text,
   },
-});
+}));

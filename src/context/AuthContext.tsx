@@ -22,6 +22,7 @@ import {
   signupWithEmail as firebaseSignupWithEmail,
 } from '../services/authService';
 import { ensureUserProfile } from '../services/firestoreService';
+import { resetFunNudges } from '../services/nudgeService';
 import {
   isBackgroundStepTrackingEnabled,
   requestNotificationPermission,
@@ -30,7 +31,7 @@ import {
 } from '../services/stepService';
 import { useHealthStore } from '../store/useHealthStore';
 import type { AuthUser } from '../types/authUser';
-import { showErrorAlert } from '../utils/userFeedback';
+import { appAlert } from '../utils/feedback';
 
 export type AuthContextValue = {
   user: AuthUser | null;
@@ -60,6 +61,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const didShowGoogleUnavailableRef = useRef(false);
   const didPromptNotificationRef = useRef(false);
+  const syncedProfileUidRef = useRef<string | null>(null);
 
   useEffect(() => {
     initializeGoogleSignin();
@@ -113,6 +115,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [isAuthReady, isAuthenticated]);
 
+  // Re-create the user/profile docs on every app start, not only at sign-in, so a
+  // restored session whose profile is missing (e.g. after a failed write) heals itself.
+  useEffect(() => {
+    if (!isAuthReady || !isAuthenticated || !user) {
+      if (!user) {
+        syncedProfileUidRef.current = null;
+      }
+      return;
+    }
+    if (syncedProfileUidRef.current === user.uid) {
+      return;
+    }
+    syncedProfileUidRef.current = user.uid;
+    ensureUserProfile(user).catch(e =>
+      console.warn('[Auth] Non-blocking profile sync failed:', e),
+    );
+  }, [isAuthReady, isAuthenticated, user]);
+
   const loginWithGoogle = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -132,7 +152,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         !didShowGoogleUnavailableRef.current
       ) {
         didShowGoogleUnavailableRef.current = true;
-        showErrorAlert(message, 'Google Sign-In Unavailable');
+        appAlert('Google Sign-In Unavailable', message, undefined, { variant: 'error' });
       }
     } finally {
       setLoading(false);
@@ -180,6 +200,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     try {
       await stopBackgroundStepTracking();
+      await resetFunNudges().catch(() => {});
       await firebaseLogout();
       // Clear health data so next user doesn't see stale state
       useHealthStore.getState().clearStore();

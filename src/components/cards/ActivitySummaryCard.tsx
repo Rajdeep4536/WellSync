@@ -1,91 +1,149 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Clock3, Flame, MapPin } from 'lucide-react-native';
+import { Text, View } from 'react-native';
+import { Flame, MapPin, Timer, type LucideIcon } from 'lucide-react-native';
 
-import { theme } from '../../theme';
-import {
-  formatDistance,
-  formatDuration,
-  formatNumber,
-} from '../../utils/format';
-import { AnimatedCard } from '../common/AnimatedCard';
+import { formatNumber } from '../../utils/format';
 import { IconBox } from '../common/IconBox';
+import { AnimatedNumber } from '../themed/AnimatedNumber';
+import { ThemedCard } from '../themed/ThemedCard';
+import { makeStyles } from '../../theme/makeStyles';
+import { useAppTheme } from '../../theme/ThemeProvider';
+import { TintKey, typeScale } from '../../theme/tokens';
 
 type ActivitySummaryCardProps = {
   calories: number;
   distanceKm: number;
   activeMinutes: number;
   delay?: number;
+  /** Entrance stagger index; defaults to round(delay / 40). */
+  index?: number;
 };
 
-const stats = [
-  { key: 'kcal', icon: Flame,  colors: ['#F97316', '#EF4444'] as [string, string] },
-  { key: 'km',   icon: MapPin, colors: ['#3B82F6', '#22D3EE'] as [string, string] },
-  { key: 'min',  icon: Clock3, colors: ['#22C55E', '#10B981'] as [string, string] },
-];
+type Tile = {
+  key: string;
+  label: string;
+  Icon: LucideIcon;
+  tint: TintKey;
+  colors: [string, string];
+  value: number;
+  format: (n: number) => string;
+  unit: string;
+};
 
 export function ActivitySummaryCard({
   calories,
   distanceKm,
   activeMinutes,
   delay = 80,
+  index,
 }: ActivitySummaryCardProps) {
-  const values = [
-    formatNumber(calories),
-    formatDistance(distanceKm),
-    formatDuration(activeMinutes),
+  const { t } = useAppTheme();
+  const styles = useStyles();
+
+  const tiles: Tile[] = [
+    {
+      key: 'kcal',
+      label: 'Calories',
+      Icon: Flame,
+      tint: 'calories',
+      colors: [t.accent, '#FF5E3A'],
+      value: calories,
+      format: formatNumber,
+      unit: 'kcal',
+    },
+    {
+      key: 'km',
+      label: 'Distance',
+      Icon: MapPin,
+      tint: 'water',
+      colors: t.rings.water.colors,
+      // Animate tenths so the decimal counts up smoothly.
+      value: Math.round(distanceKm * 10),
+      format: n => formatNumber(n / 10),
+      unit: 'km',
+    },
+    {
+      key: 'min',
+      label: 'Active',
+      Icon: Timer,
+      tint: 'active',
+      colors: t.rings.active.colors,
+      value: activeMinutes,
+      format: n => `${Math.round(n)}`,
+      unit: 'min',
+    },
   ];
 
   return (
-    <AnimatedCard delay={delay}>
-      <Text style={styles.heading}>ACTIVITY SUMMARY</Text>
+    <ThemedCard index={index ?? Math.round(delay / 40)}>
+      <Text style={styles.heading}>Activity summary</Text>
       <View style={styles.row}>
-        {stats.map((stat, index) => {
-          const Icon = stat.icon;
-
+        {tiles.map(tile => {
+          const Icon = tile.Icon;
           return (
-            <View key={stat.key} style={styles.item}>
-              <IconBox colors={stat.colors}>
-                <Icon color={theme.palette.text} size={16} />
+            <View
+              key={tile.key}
+              style={[styles.item, { backgroundColor: t.tint[tile.tint] }]}>
+              <IconBox colors={tile.colors} size={32}>
+                <Icon color="#FFFFFF" size={16} />
               </IconBox>
-              <Text style={styles.value}>{values[index]}</Text>
-              <Text style={styles.caption}>{stat.key}</Text>
+              <View style={styles.valueRow}>
+                <AnimatedNumber
+                  value={tile.value}
+                  format={tile.format}
+                  style={styles.value}
+                  numberOfLines={1}
+                />
+                <Text style={styles.unit} numberOfLines={1}>
+                  {tile.unit}
+                </Text>
+              </View>
+              <Text style={styles.caption}>{tile.label}</Text>
             </View>
           );
         })}
       </View>
-    </AnimatedCard>
+    </ThemedCard>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(t => ({
   heading: {
-    color: theme.palette.textMuted,
-    fontSize: theme.typography.micro,
-    fontWeight: '700',
-    marginBottom: theme.spacing.md,
+    ...typeScale.overline,
+    color: t.textSecondary,
   },
   row: {
     flexDirection: 'row',
-    gap: theme.spacing.sm,
+    gap: 10,
   },
   item: {
     flex: 1,
-    alignItems: 'center',
-    backgroundColor: theme.palette.surfaceMuted,
-    borderRadius: theme.radius.md,
-    paddingVertical: theme.spacing.md,
-    gap: theme.spacing.xs,
+    minWidth: 0,
+    alignItems: 'flex-start',
+    borderRadius: 18,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  valueRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 3,
+    maxWidth: '100%',
   },
   value: {
-    color: theme.palette.text,
-    fontWeight: '800',
-    fontSize: 22,
-    lineHeight: 26,
+    ...typeScale.title2,
+    color: t.text,
+    flexShrink: 1,
+  },
+  unit: {
+    ...typeScale.caption,
+    fontWeight: '600',
+    color: t.textSecondary,
   },
   caption: {
-    color: theme.palette.textMuted,
-    fontSize: theme.typography.micro,
-    textTransform: 'uppercase',
+    ...typeScale.caption,
+    color: t.textSecondary,
+    marginTop: -6,
   },
-});
+}));

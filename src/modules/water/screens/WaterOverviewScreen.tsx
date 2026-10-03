@@ -1,43 +1,62 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import dayjs from 'dayjs';
-import {
-  Clock3,
-  Droplets,
-  Settings2,
-  Plus,
-  ChevronLeft,
-} from 'lucide-react-native';
+import { Clock3, Droplets, Plus, Settings2 } from 'lucide-react-native';
 import React, { useCallback, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import { Animated, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
+import { sizeFor, withAlpha } from '../../../components/activity/ringMath';
+import { useReduceMotion } from '../../../components/auth/useReduceMotion';
 import { CircularProgress } from '../../../components/charts/CircularProgress';
-import { AnimatedCard } from '../../../components/common/AnimatedCard';
-import { AnimatedPressable } from '../../../components/common/AnimatedPressable';
-import { Screen } from '../../../components/common/Screen';
-import { SegmentedControl } from '../../../components/common/SegmentedControl';
 import { WaterLineChart } from '../../../components/charts/WaterLineChart';
 import { GradientButton } from '../../../components/common/GradientButton';
-import { IconBox } from '../../../components/common/IconBox';
+import { AnimatedNumber } from '../../../components/themed/AnimatedNumber';
+import { EmptyState } from '../../../components/themed/EmptyState';
+import { IconChip } from '../../../components/themed/IconChip';
+import { ThemedCard } from '../../../components/themed/ThemedCard';
+import { ThemedHeader } from '../../../components/themed/ThemedHeader';
+import { ThemedIconButton } from '../../../components/themed/ThemedIconButton';
+import { ThemedScreen } from '../../../components/themed/ThemedScreen';
+import { ThemedSegmented, type SegmentOption } from '../../../components/themed/ThemedSegmented';
+import { ThemedStatusBar } from '../../../components/themed/ThemedStatusBar';
+import { useEntrance } from '../../../components/themed/useEntrance';
+import { WaterOrb } from '../../../components/water/WaterOrb';
+import { WaterQuickAddChip } from '../../../components/water/WaterQuickAddChip';
 import { WaterStackParamList } from '../../../navigation/types';
 import { useDashboardData } from '../../../services/healthSelectors';
 import { useHealthStore } from '../../../store/useHealthStore';
-import { theme } from '../../../theme';
+import { makeStyles } from '../../../theme/makeStyles';
+import { useAppTheme } from '../../../theme/ThemeProvider';
+import { radii, typeScale } from '../../../theme/tokens';
 import { formatNumber } from '../../../utils/format';
 import { toDayLabel } from '../../../utils/date';
 import { toPercent } from '../../../utils/health';
 
 type Props = NativeStackScreenProps<WaterStackParamList, 'WaterOverview'>;
 
-const QUICK_ADD_PRESETS = [
-  { amount: 150 },
-  { amount: 200 },
-  { amount: 250 },
-  { amount: 300 },
+type Range = 'Day' | 'Week' | 'Month';
+
+const OVERVIEW_TITLE: Record<Range, string> = {
+  Day: 'Daily overview',
+  Week: 'Weekly overview',
+  Month: 'Monthly overview',
+};
+
+const QUICK_ADD_AMOUNTS = [150, 200, 250, 300];
+
+const RANGE_OPTIONS: SegmentOption<Range>[] = [
+  { value: 'Day', label: 'Day' },
+  { value: 'Week', label: 'Week' },
+  { value: 'Month', label: 'Month' },
 ];
 
 export function WaterOverviewScreen({ navigation }: Props) {
-  const [range, setRange] = useState<'Day' | 'Week' | 'Month'>('Week');
+  const { t } = useAppTheme();
+  const styles = useStyles();
+  const reduceMotion = useReduceMotion();
+  const segmentedEntrance = useEntrance(2, reduceMotion);
+  const { width } = useWindowDimensions();
+
+  const [range, setRange] = useState<Range>('Week');
   const { water, waterGoal, todayWaterEntries, addWater } = useDashboardData();
   const waterHistory = useHealthStore(state => state.waterHistory);
 
@@ -102,298 +121,320 @@ export function WaterOverviewScreen({ navigation }: Props) {
     [todayWaterEntries],
   );
 
+  // Ring sized like Home's hero; the water orb sits inside the ring.
+  const waterColors = t.rings.water.colors;
+  const waterColor = waterColors[0];
+  const ringSize = sizeFor(width);
+  const ringStroke = Math.round(ringSize * 0.056);
+  const orbSize = ringSize - ringStroke * 2 - 18;
+
   return (
-    <Screen>
-      {/* ── Header ── */}
-      <View style={styles.header}>
-        <Pressable
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}>
-          <ChevronLeft color={theme.palette.textMuted} size={20} />
-        </Pressable>
+    <>
+      <ThemedStatusBar />
+      <ThemedScreen backdrop>
+        <ThemedHeader
+          title="Water Tracker"
+          onBack={() => navigation.goBack()}
+          trailing={
+            <ThemedIconButton
+              Icon={Settings2}
+              iconSize={18}
+              accessibilityLabel="Water tracker settings"
+              onPress={() => navigation.navigate('WaterSettings')}
+            />
+          }
+          index={0}
+        />
 
-        <Text style={styles.title}>Water Tracker</Text>
+        {/* ── Hero ── */}
+        <ThemedCard variant="hero" index={1}>
+          <View style={styles.heroTop}>
+            <Text style={styles.overline}>Today</Text>
+            <View style={styles.goalChip}>
+              <Text style={styles.goalChipText}>Goal {formatNumber(waterGoal)} ml</Text>
+            </View>
+          </View>
 
-        <Pressable
-          style={styles.settingsButton}
-          onPress={() => navigation.navigate('WaterSettings')}>
-          <Settings2 color={theme.palette.textMuted} size={18} />
-        </Pressable>
-      </View>
+          <View
+            style={styles.ringWrap}
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel={`Water ${formatNumber(water)} of ${formatNumber(waterGoal)} millilitres, ${percentage} percent`}>
+            <CircularProgress
+              value={percentage}
+              size={ringSize}
+              strokeWidth={ringStroke}
+              gradientId="water-hero"
+              colors={waterColors}
+              trackColor={t.rings.water.trackColor}
+              showValue={false}
+              centerContent={
+                <WaterOrb progress={percentage / 100} size={orbSize} colors={waterColors}>
+                  <Droplets color={waterColor} size={20} />
+                  <AnimatedNumber
+                    value={water}
+                    format={formatNumber}
+                    style={[styles.heroValue, { fontSize: Math.round(orbSize * 0.2) }]}
+                    numberOfLines={1}
+                  />
+                  <Text style={styles.heroGoalLabel}>/{formatNumber(waterGoal)} ml</Text>
+                </WaterOrb>
+              }
+            />
+          </View>
 
-      {/* ── Hero Card ── */}
-      <AnimatedCard delay={0} style={styles.heroCard}>
-        <View style={styles.heroTop}>
-          <CircularProgress
-            value={percentage}
-            size={234}
-            strokeWidth={13}
-            gradientId="water-hero"
-            colors={[theme.palette.blue, theme.palette.cyan]}
-            showValue={false}
-            centerIcon={<Droplets color={theme.palette.cyan} size={22} />}
-            centerContent={
-              <View style={styles.heroCenter}>
-                <Droplets color={theme.palette.cyan} size={22} />
-                <Text style={styles.heroValue}>{formatNumber(water)}</Text>
-                <Text style={styles.heroGoalLabel}>/{formatNumber(waterGoal)} ml</Text>
-              </View>
-            }
-          />
-        </View>
+          <View style={styles.heroMeta}>
+            <View style={[styles.percentPill, { backgroundColor: withAlpha(waterColor, 0.14) }]}>
+              <Text style={[styles.percentText, { color: waterColor }]}>{percentage}%</Text>
+            </View>
+            <Text style={styles.heroRemaining}>{formatNumber(remaining)} ml remaining</Text>
+          </View>
 
-        <Text style={styles.heroRemaining}>{formatNumber(remaining)} ml remaining</Text>
-
-        <View style={styles.quickAddArea}>
           <View style={styles.quickRow}>
-            {[150, 200, 250].map(amount => (
-              <AnimatedPressable
+            {QUICK_ADD_AMOUNTS.map(amount => (
+              <WaterQuickAddChip
                 key={amount}
+                amount={amount}
                 onPress={() => handleQuickAdd(amount)}
-                style={styles.quickTextButton}>
-                <Text style={styles.quickText}>{`+${amount}`}</Text>
-              </AnimatedPressable>
+              />
             ))}
           </View>
-          <View style={styles.quickRowSingle}>
-            {[300].map(amount => (
-              <AnimatedPressable
-                key={amount}
-                onPress={() => handleQuickAdd(amount)}
-                style={styles.quickTextButton}>
-                <Text style={styles.quickText}>{`+${amount}`}</Text>
-              </AnimatedPressable>
-            ))}
+
+          <GradientButton
+            title="Add Custom Amount"
+            onPress={() => navigation.navigate('AddWater')}
+            leftSlot={<Plus size={18} color={t.onAccent} />}
+          />
+        </ThemedCard>
+
+        {/* ── Segmented Range ── */}
+        <Animated.View style={segmentedEntrance}>
+          <ThemedSegmented options={RANGE_OPTIONS} value={range} onChange={setRange} />
+        </Animated.View>
+
+        {/* ── Chart ── */}
+        <ThemedCard index={3}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.overline}>{OVERVIEW_TITLE[range]}</Text>
+            <IconChip Icon={Droplets} color={waterColor} size={28} />
           </View>
-        </View>
+          <WaterLineChart
+            data={chartData.map(p => ({ label: p.label, value: p.value, accent: p.accent }))}
+            colors={waterColors}
+          />
+          <View style={styles.statsRow}>
+            <View style={styles.stat}>
+              <Text style={styles.statLabel}>Average</Text>
+              <View style={styles.statValueRow}>
+                <AnimatedNumber value={averageWater} format={formatNumber} style={styles.statValue} />
+                <Text style={styles.statUnit}>ml</Text>
+              </View>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.stat}>
+              <Text style={styles.statLabel}>Best day</Text>
+              <View style={styles.statValueRow}>
+                <AnimatedNumber value={bestDay} format={formatNumber} style={styles.statValue} />
+                <Text style={styles.statUnit}>ml</Text>
+              </View>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.stat}>
+              <Text style={styles.statLabel}>Goal met</Text>
+              <View style={styles.statValueRow}>
+                <Text style={styles.statValue}>
+                  {goalMetDays}/{rangedEntries.length}
+                </Text>
+                <Text style={styles.statUnit}>days</Text>
+              </View>
+            </View>
+          </View>
+        </ThemedCard>
 
-        <GradientButton
-          title="Add Custom Amount"
-          onPress={() => navigation.navigate('AddWater')}
-          leftSlot={<Plus size={18} color="#FFFFFF" />}
-        />
-      </AnimatedCard>
-
-      {/* ── Segmented Range ── */}
-      <SegmentedControl
-        options={['Day', 'Week', 'Month']}
-        value={range}
-        onChange={setRange}
-        uppercase={false}
-      />
-
-      <AnimatedCard delay={80} style={styles.chartCard}>
-        <Text style={styles.sectionEyebrow}>WEEKLY OVERVIEW</Text>
-        <WaterLineChart
-          data={chartData.map(p => ({ label: p.label, value: p.value, accent: p.accent }))}
-        />
-      </AnimatedCard>
-
-      {/* ── Today's Log ── */}
-      <AnimatedCard delay={160}>
-        <View style={styles.logHeader}>
-          <Text style={styles.sectionEyebrow}>TODAY&apos;S LOG</Text>
-        </View>
-        <View style={styles.logList}>
-          {reversedEntries.map((entry, index) => (
-            <View key={entry.id} style={styles.logRow}>
-              <View style={styles.logLeft}>
-                <LinearGradient
-                  colors={['rgba(48,128,255,0.18)', 'rgba(0,210,239,0.10)']}
-                  style={styles.logIcon}>
-                  <Droplets size={16} color={theme.palette.blue} />
-                </LinearGradient>
-                <View>
-                  <View style={styles.logTimeRow}>
-                    <Clock3 size={12} color={theme.palette.textMuted} />
-                    <Text style={styles.logTime}>
-                      {dayjs(entry.timestamp).format('h:mm A')}
-                    </Text>
+        {/* ── Today's Log ── */}
+        <ThemedCard index={4}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.overline}>TODAY&apos;S LOG</Text>
+            {todayWaterEntries.length ? (
+              <View style={styles.countPill}>
+                <Text style={styles.countText}>
+                  {todayWaterEntries.length} {todayWaterEntries.length === 1 ? 'entry' : 'entries'}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          <View>
+            {reversedEntries.map((entry, index) => (
+              <View key={entry.id}>
+                {index > 0 ? <View style={styles.logSeparator} /> : null}
+                <View style={styles.logRow}>
+                  <IconChip Icon={Droplets} color={waterColor} size={36} />
+                  <View style={styles.logCopy}>
+                    <View style={styles.logTimeRow}>
+                      <Clock3 size={13} color={t.textTertiary} />
+                      <Text style={styles.logTime}>
+                        {dayjs(entry.timestamp).format('h:mm A')}
+                      </Text>
+                    </View>
                   </View>
+                  <Text style={[styles.logDelta, { color: waterColor }]}>
+                    {`+${entry.amount} ml`}
+                  </Text>
                 </View>
               </View>
-              <Text style={styles.logDelta}>{`+${entry.amount} ml`}</Text>
-            </View>
-          ))}
-          {!todayWaterEntries.length && (
-            <View style={styles.emptyState}>
-              <Droplets size={32} color={theme.palette.textMuted} />
-              <Text style={styles.emptyTitle}>No water logged yet</Text>
-              <Text style={styles.emptySubtitle}>
-                Tap a quick-add button above to start tracking
-              </Text>
-            </View>
-          )}
-        </View>
-      </AnimatedCard>
-    </Screen>
+            ))}
+            {!todayWaterEntries.length && (
+              <EmptyState
+                Icon={Droplets}
+                color={waterColor}
+                title="No water logged yet"
+                subtitle="Tap a quick-add button above to start tracking"
+              />
+            )}
+          </View>
+        </ThemedCard>
+      </ThemedScreen>
+    </>
   );
 }
 
-const styles = StyleSheet.create({
-  // Header
-  header: {
+const useStyles = makeStyles(t => ({
+  heroTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: theme.spacing.xs,
-    paddingBottom: theme.spacing.sm,
   },
-  backButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+  overline: {
+    ...typeScale.overline,
+    color: t.textSecondary,
+  },
+  goalChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: t.surface2,
+  },
+  goalChipText: {
+    ...typeScale.caption,
+    color: t.textSecondary,
+  },
+  ringWrap: {
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.palette.surfaceMuted,
-  },
-  title: {
-    color: theme.palette.text,
-    fontSize: 24,
-    fontWeight: '800',
-  },
-  settingsButton: {
-    width: 46,
-    height: 46,
-    borderRadius: 18,
-    backgroundColor: theme.palette.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  // Hero
-  heroCard: {
-    paddingVertical: theme.spacing.xl,
-    paddingHorizontal: theme.spacing.md,
-  },
-  heroTop: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroCenter: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
+    paddingVertical: 4,
   },
   heroValue: {
-    color: theme.palette.text,
-    fontSize: 40,
     fontWeight: '800',
-  },
-  heroGoalLabel: {
-    color: theme.palette.textMuted,
-    fontSize: 14,
-    fontWeight: '700',
+    color: t.text,
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -0.5,
     marginTop: 2,
   },
-  heroRemaining: {
-    color: theme.palette.textMuted,
-    textAlign: 'center',
-    fontSize: 15,
-    marginTop: theme.spacing.sm,
-    marginBottom: theme.spacing.sm,
+  heroGoalLabel: {
+    ...typeScale.footnote,
+    fontWeight: '600',
+    color: t.textSecondary,
   },
-
-  quickAddArea: {
-    paddingHorizontal: 8,
-    marginBottom: theme.spacing.sm,
+  heroMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: -4,
+  },
+  percentPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+  },
+  percentText: {
+    ...typeScale.caption,
+    fontWeight: '700',
+  },
+  heroRemaining: {
+    ...typeScale.callout,
+    color: t.textSecondary,
   },
   quickRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 6,
+    gap: 8,
   },
-  quickRowSingle: {
-    marginTop: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickTextButton: {
-    paddingVertical: 8,
-  },
-  quickText: {
-    color: theme.palette.text,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-
-  // Chart
-  chartCard: {
-    paddingTop: theme.spacing.md,
-  },
-
-  // Section
-  sectionEyebrow: {
-    color: theme.palette.textMuted,
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginBottom: 12,
-  },
-
-  // Log
-  logHeader: {
+  cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
   },
-  logList: {
-    gap: 10,
+  statsRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    borderRadius: radii.md,
+    backgroundColor: t.surface2,
+    paddingVertical: 12,
+  },
+  stat: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+    minWidth: 0,
+  },
+  statDivider: {
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: t.separator,
+  },
+  statLabel: {
+    ...typeScale.caption,
+    color: t.textTertiary,
+  },
+  statValueRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 3,
+  },
+  statValue: {
+    ...typeScale.headline,
+    fontWeight: '700',
+    color: t.text,
+  },
+  statUnit: {
+    ...typeScale.caption,
+    color: t.textTertiary,
+  },
+  countPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: t.surface2,
+  },
+  countText: {
+    ...typeScale.caption,
+    color: t.textSecondary,
   },
   logRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.palette.surfaceMuted,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    gap: 12,
+    paddingVertical: 10,
   },
-  logLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
+  logSeparator: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: t.separator,
+    marginLeft: 48,
   },
-  logIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
+  logCopy: {
+    flex: 1,
+    minWidth: 0,
   },
   logTimeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    marginTop: 3,
+    gap: 6,
   },
   logTime: {
-    color: theme.palette.textMuted,
-    fontSize: 12,
+    ...typeScale.body,
+    fontWeight: '600',
+    color: t.text,
   },
   logDelta: {
-    color: theme.palette.text,
-    fontSize: 16,
+    ...typeScale.headline,
     fontWeight: '800',
   },
-
-  // Empty state
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: theme.spacing.xl,
-    gap: theme.spacing.xs,
-  },
-  emptyTitle: {
-    color: theme.palette.textSoft,
-    fontSize: 17,
-    fontWeight: '700',
-    marginTop: theme.spacing.xs,
-  },
-  emptySubtitle: {
-    color: theme.palette.textMuted,
-    fontSize: 14,
-    textAlign: 'center',
-  },
-});
+}));

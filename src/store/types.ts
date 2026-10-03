@@ -21,6 +21,8 @@ export type AppPreferences = {
   reminderEnabled: boolean;
   /** Reminder time in 24h "HH:mm" format. */
   reminderTime: string;
+  /** Walking step length in metres, used for steps -> distance (0.40-1.20). */
+  stepLengthM: number;
 };
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
@@ -28,7 +30,19 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   showStreak: true,
   reminderEnabled: false,
   reminderTime: '09:00',
+  stepLengthM: 0.7,
 };
+
+/**
+ * Fill any missing preference fields with defaults. Used when rehydrating an
+ * older persisted store whose `preferences` object predates newer fields.
+ */
+export const withPreferenceDefaults = (
+  input?: Partial<AppPreferences> | null,
+): AppPreferences => ({
+  ...DEFAULT_PREFERENCES,
+  ...(input ?? {}),
+});
 
 export type DailyHistoryEntry = {
   steps: number;

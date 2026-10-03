@@ -1,14 +1,19 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Droplets } from 'lucide-react-native';
+import React, { useMemo, useRef } from 'react';
+import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Droplet, Droplets } from 'lucide-react-native';
 
-import { theme } from '../../theme';
 import { formatNumber } from '../../utils/format';
 import { toPercent } from '../../utils/health';
-import { CircularProgress } from '../charts/CircularProgress';
-import { AnimatedCard } from '../common/AnimatedCard';
+import { useReduceMotion } from '../auth/useReduceMotion';
+import { ActivityRings, RingSpec } from '../activity/ActivityRings';
+import { withAlpha } from '../activity/ringMath';
 import { AnimatedPressable } from '../common/AnimatedPressable';
 import { IconBox } from '../common/IconBox';
+import { AnimatedNumber } from '../themed/AnimatedNumber';
+import { ThemedCard } from '../themed/ThemedCard';
+import { makeStyles } from '../../theme/makeStyles';
+import { useAppTheme } from '../../theme/ThemeProvider';
+import { typeScale } from '../../theme/tokens';
 
 type WaterTrackerCardProps = {
   total: number;
@@ -16,7 +21,61 @@ type WaterTrackerCardProps = {
   presets: number[];
   onAdd: (amount: number) => void;
   delay?: number;
+  /** Entrance stagger index; defaults to round(delay / 40). */
+  index?: number;
 };
+
+
+type PresetChipProps = {
+  amount: number;
+  disabled: boolean;
+  onPress: () => void;
+};
+
+function PresetChip({ amount, disabled, onPress }: PresetChipProps) {
+  const { t } = useAppTheme();
+  const styles = useStyles();
+  const reduceMotion = useReduceMotion();
+  const flash = useRef(new Animated.Value(0)).current;
+  const waterColor = t.rings.water.colors[0];
+
+  const handlePress = () => {
+    if (!reduceMotion) {
+      flash.stopAnimation();
+      flash.setValue(0);
+      Animated.sequence([
+        Animated.timing(flash, { toValue: 1, duration: 100, useNativeDriver: true }),
+        Animated.timing(flash, { toValue: 0, duration: 180, useNativeDriver: true }),
+      ]).start();
+    }
+    onPress();
+  };
+
+  return (
+    <View style={styles.presetCell}>
+      <AnimatedPressable
+        onPress={handlePress}
+        disabled={disabled}
+        android_ripple={{ color: t.primarySoft }}
+        accessibilityRole="button"
+        accessibilityLabel={`Add ${amount} millilitres of water`}
+        accessibilityState={{ disabled }}
+        style={[styles.presetButton, disabled && styles.presetButtonDisabled]}>
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: withAlpha(waterColor, 0.12), opacity: flash },
+          ]}
+        />
+        <Droplet color={waterColor} size={14} />
+        <Text style={[styles.presetLabel, { color: waterColor }]} numberOfLines={1}>
+          +{amount} ml
+        </Text>
+      </AnimatedPressable>
+    </View>
+  );
+}
 
 export function WaterTrackerCard({
   total,
@@ -24,127 +83,155 @@ export function WaterTrackerCard({
   presets,
   onAdd,
   delay = 120,
+  index,
 }: WaterTrackerCardProps) {
+  const { t } = useAppTheme();
+  const styles = useStyles();
   const isGoalMet = total >= goal;
 
+  const rings = useMemo<RingSpec[]>(
+    () => [
+      {
+        key: 'water',
+        progress: goal > 0 ? total / goal : 0,
+        ...t.rings.water,
+      },
+    ],
+    [goal, t, total],
+  );
+
   return (
-    <AnimatedCard delay={delay}>
-      <View style={styles.titleRow}>
-        <IconBox colors={[theme.palette.blue, theme.palette.cyan]}>
-          <Droplets color={theme.palette.text} size={16} />
-        </IconBox>
-        <Text style={styles.label}>Water Intake</Text>
+    <ThemedCard index={index ?? Math.round(delay / 40)}>
+      <View style={styles.header}>
+        <View style={styles.titleRow}>
+          <IconBox colors={t.rings.water.colors} size={32}>
+            <Droplets color="#FFFFFF" size={16} />
+          </IconBox>
+          <Text style={styles.label}>Water</Text>
+        </View>
+        <Text style={styles.headerMeta}>
+          {formatNumber(total)} / {formatNumber(goal)} ml
+        </Text>
       </View>
+
       <View style={styles.contentRow}>
-        <View style={styles.topRow}>
+        <View style={styles.metricCol}>
           <View style={styles.metricRow}>
-            <Text style={styles.metric}>{formatNumber(total)}</Text>
-            <Text style={styles.goal}>/ {formatNumber(goal)} ml</Text>
+            <AnimatedNumber value={total} format={formatNumber} style={styles.metric} />
+            <Text style={styles.unit}>ml</Text>
           </View>
-          <View style={styles.progressWrap}>
-            <CircularProgress
-              value={toPercent(total, goal)}
-              size={76}
-              strokeWidth={7}
-              gradientId="waterGradient"
-              colors={[theme.palette.blue, theme.palette.cyan]}
-              centerIcon={<Droplets color={theme.palette.cyan} size={22} />}
-              showValue={false}
-            />
-          </View>
+          <Text style={styles.sub}>
+            {isGoalMet
+              ? 'Daily goal reached'
+              : `${formatNumber(Math.max(0, goal - total))} ml to go`}
+          </Text>
         </View>
-        <View style={styles.presetRow}>
-          {presets.map(amount => (
-            <AnimatedPressable
-              key={amount}
-              onPress={() => onAdd(amount)}
-              disabled={isGoalMet}
-              style={{
-                ...styles.presetButton,
-                ...(isGoalMet ? styles.presetButtonDisabled : {}),
-              }}>
-              <Text style={styles.presetLabel} numberOfLines={1}>
-                +{amount}
-              </Text>
-            </AnimatedPressable>
-          ))}
-        </View>
+        <ActivityRings
+          rings={rings}
+          size={84}
+          strokeWidth={10}
+          gap={0}
+          maxLaps={2}
+          accessibilityLabel={`Water ${total} of ${goal} millilitres`}>
+          <Text style={styles.ringPct}>{toPercent(total, goal)}%</Text>
+        </ActivityRings>
       </View>
-    </AnimatedCard>
+
+      <View style={styles.presetRow}>
+        {presets.map(amount => (
+          <PresetChip
+            key={amount}
+            amount={amount}
+            disabled={isGoalMet}
+            onPress={() => onAdd(amount)}
+          />
+        ))}
+      </View>
+      {isGoalMet ? <Text style={styles.goalReached}>Goal reached</Text> : null}
+    </ThemedCard>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(t => ({
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing.sm,
-    // Snug against the metric below — the title, the number, and the ring
-    // should read as one tight stack, not three separated blocks.
-    marginBottom: 2,
+    gap: 10,
   },
   label: {
-    color: theme.palette.textMuted,
-    fontWeight: '600',
+    ...typeScale.headline,
+    color: t.text,
+  },
+  headerMeta: {
+    ...typeScale.footnote,
+    color: t.textSecondary,
   },
   contentRow: {
-    gap: 6,
-  },
-  topRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 0,
-    marginVertical: -2,
+    gap: 12,
   },
-  progressWrap: {
-    // Match the ring's own size so no invisible box inflates row height.
-    width: 76,
-    height: 76,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
+  metricCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
   metricRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    marginBottom: 0,
-    flexShrink: 1,
+    gap: 4,
   },
   metric: {
-    color: theme.palette.text,
-    fontWeight: '800',
-    fontSize: 34,
-    lineHeight: 38,
+    ...typeScale.title1,
+    color: t.text,
   },
-  goal: {
-    color: theme.palette.textMuted,
-    marginBottom: 0,
-    fontSize: 13,
-    marginLeft: 4,
+  unit: {
+    ...typeScale.callout,
+    color: t.textTertiary,
+  },
+  sub: {
+    ...typeScale.footnote,
+    color: t.textSecondary,
+  },
+  ringPct: {
+    ...typeScale.headline,
+    fontWeight: '700',
+    color: t.text,
   },
   presetRow: {
     flexDirection: 'row',
-    gap: theme.spacing.xs,
+    gap: 8,
+  },
+  presetCell: {
+    flex: 1,
   },
   presetButton: {
-    flex: 1,
+    height: 44,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 32,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-    backgroundColor: theme.palette.surfaceMuted,
+    gap: 6,
+    borderRadius: 14,
+    backgroundColor: t.surface2,
+    overflow: 'hidden',
   },
   presetButtonDisabled: {
     opacity: 0.45,
   },
   presetLabel: {
-    color: theme.palette.text,
+    ...typeScale.callout,
     fontWeight: '700',
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: 'center',
   },
-});
+  goalReached: {
+    ...typeScale.caption,
+    color: t.success,
+    textAlign: 'center',
+    marginTop: -6,
+  },
+}));

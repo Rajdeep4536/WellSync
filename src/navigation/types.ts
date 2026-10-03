@@ -1,13 +1,16 @@
+import { NavigatorScreenParams } from '@react-navigation/native';
+
 export type AuthStackParamList = {
   Welcome: undefined;
   Login: undefined;
   Signup: undefined;
+  ForgotPassword: { email?: string } | undefined;
 };
 
 export type TabParamList = {
   Home: undefined;
   Trends: undefined;
-  WaterStack: undefined;
+  WaterStack: NavigatorScreenParams<WaterStackParamList> | undefined;
   Settings: undefined;
 };
 

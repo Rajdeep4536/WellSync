@@ -1,10 +1,13 @@
-import React from 'react';
-import { DarkTheme, NavigationContainer } from '@react-navigation/native';
+import React, { useMemo } from 'react';
+import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import { CustomTabBar } from '../components/CustomTabBar';
 import { theme } from '../theme';
+import { buildNavTheme } from '../theme/navigationTheme';
+import { THEMED_ROUTES } from '../theme/themedRoutes';
+import { useAppTheme } from '../theme/ThemeProvider';
 import { HomeScreen } from '../modules/home/screens/HomeScreen';
 import { TrendsScreen } from '../modules/trends/screens/TrendsScreen';
 import { ReportsScreen } from '../modules/reports/screens/ReportsScreen';
@@ -24,11 +27,12 @@ const Tab = createBottomTabNavigator<TabParamList>();
 const WaterStack = createNativeStackNavigator<WaterStackParamList>();
 
 function WaterStackNavigator() {
+  const { t } = useAppTheme();
   return (
     <WaterStack.Navigator
       screenOptions={{
         headerShown: false,
-        contentStyle: { backgroundColor: theme.palette.background },
+        contentStyle: { backgroundColor: t.bg },
       }}>
       <WaterStack.Screen name="WaterOverview" component={WaterOverviewScreen} />
       <WaterStack.Screen name="AddWater" component={AddWaterScreen} />
@@ -41,10 +45,15 @@ function MainTabs() {
   return (
     <Tab.Navigator
       tabBar={props => <CustomTabBar {...props} />}
-      screenOptions={{
+      screenOptions={({ route }) => ({
         headerShown: false,
         lazy: true,
-      }}>
+        // Unmigrated (static dark) tabs keep a dark scene behind them so a
+        // lazy first mount doesn't flash the light nav background.
+        ...(THEMED_ROUTES.has(route.name)
+          ? null
+          : { sceneStyle: { backgroundColor: theme.palette.background } }),
+      })}>
       <Tab.Screen
         name="Home"
         component={HomeScreen}
@@ -70,23 +79,15 @@ function MainTabs() {
 }
 
 export function AppNavigator() {
+  const { t, isDark } = useAppTheme();
+  const navTheme = useMemo(() => buildNavTheme(t, isDark), [t, isDark]);
+
   return (
-    <NavigationContainer
-      theme={{
-        ...DarkTheme,
-        colors: {
-          ...DarkTheme.colors,
-          background: theme.palette.background,
-          card: theme.palette.surface,
-          border: theme.palette.border,
-          primary: theme.palette.primary,
-          text: theme.palette.text,
-        },
-      }}>
+    <NavigationContainer theme={navTheme}>
       <RootStack.Navigator
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: theme.palette.background },
+          contentStyle: { backgroundColor: t.bg },
         }}>
         <RootStack.Screen name="MainTabs" component={MainTabs} />
         <RootStack.Screen name="Reports" component={ReportsScreen} />

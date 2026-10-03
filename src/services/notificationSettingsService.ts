@@ -8,6 +8,7 @@ import notifee, {
 import dayjs from 'dayjs';
 import { Platform } from 'react-native';
 
+import { requestNudgeResync } from './nudgeService';
 import { storageService } from './storageService';
 import { restoreReminderScheduleFromCloud, cancelAllReminders } from './waterReminderService';
 import { startBackgroundStepTracking, stopBackgroundStepTracking } from './stepService';
@@ -86,10 +87,13 @@ const scheduleDailySummary = async (): Promise<void> => {
     },
     trigger,
   );
+  // Keep fun nudges 3 h away from the new 21:00 summary.
+  requestNudgeResync();
 };
 
 const cancelDailySummary = async (): Promise<void> => {
   await notifee.cancelTriggerNotification(DAILY_SUMMARY_NOTIFICATION_ID).catch(() => {});
+  requestNudgeResync();
 };
 
 export const getNotificationSettings = async (): Promise<NotificationSettings> => {

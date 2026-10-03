@@ -79,15 +79,16 @@ android {
 
     namespace "com.vitaltrack"
     defaultConfig {
-        applicationId "com.vitaltrack"
+        applicationId "com.wellsync.healthtracker"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 4
+        versionName "1.0.3"
     }
     splits {
         abi {
-            enable true
+            // ABI APK splits can't be combined with an app bundle (Play splits bundles itself).
+            enable !gradle.startParameter.taskNames.any { it.toLowerCase().contains("bundle") }
             reset()
             include "arm64-v8a", "armeabi-v7a"
             universalApk true
@@ -111,6 +112,14 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        release {
+            if (project.hasProperty('WELLSYNC_UPLOAD_STORE_FILE')) {
+                storeFile file(WELLSYNC_UPLOAD_STORE_FILE)
+                storePassword WELLSYNC_UPLOAD_STORE_PASSWORD
+                keyAlias WELLSYNC_UPLOAD_KEY_ALIAS
+                keyPassword WELLSYNC_UPLOAD_KEY_PASSWORD
+            }
+        }
     }
    buildTypes {
         debug {
@@ -119,7 +128,7 @@ android {
         release {
             minifyEnabled true
             shrinkResources true 
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.release
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
     }

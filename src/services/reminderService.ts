@@ -16,6 +16,8 @@ import notifee, {
 import dayjs from 'dayjs';
 import { Platform } from 'react-native';
 
+import { requestNudgeResync } from './nudgeService';
+
 const REMINDER_NOTIFICATION_ID = 'wellsync-daily-reminder';
 const REMINDER_CHANNEL_ID = 'wellsync-reminder';
 
@@ -65,8 +67,10 @@ export const scheduleDailyReminder = async (time: string): Promise<void> => {
     },
     trigger,
   );
+  requestNudgeResync();
 };
 
 export const cancelDailyReminder = async (): Promise<void> => {
   await notifee.cancelTriggerNotification(REMINDER_NOTIFICATION_ID).catch(() => {});
+  requestNudgeResync();
 };

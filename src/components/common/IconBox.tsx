@@ -2,7 +2,7 @@ import React, { PropsWithChildren } from 'react';
 import { StyleSheet, View, ViewStyle } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 
-import { theme } from '../../theme';
+import { makeStyles } from '../../theme/makeStyles';
 
 type IconBoxProps = PropsWithChildren<{
   colors?: readonly [string, string] | [string, string];
@@ -11,6 +11,10 @@ type IconBoxProps = PropsWithChildren<{
   style?: ViewStyle;
 }>;
 
+/**
+ * Gradient (colors) or solid icon container. The gradient path is
+ * theme-independent (Home relies on it); the solid fallback uses t.surface2.
+ */
 export function IconBox({
   children,
   colors,
@@ -18,6 +22,7 @@ export function IconBox({
   radius,
   style,
 }: IconBoxProps) {
+  const themed = useStyles();
   const effectiveRadius = radius ?? Math.floor(size / 2);
   const sizeStyle: ViewStyle = { width: size, height: size, borderRadius: effectiveRadius };
 
@@ -32,7 +37,7 @@ export function IconBox({
   }
 
   return (
-    <View style={[styles.base, styles.solid, sizeStyle, style]}>
+    <View style={[styles.base, themed.solid, sizeStyle, style]}>
       {children}
     </View>
   );
@@ -43,7 +48,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  solid: {
-    backgroundColor: theme.palette.surfaceMuted,
-  },
 });
+
+const useStyles = makeStyles(t => ({
+  solid: {
+    backgroundColor: t.surface2,
+  },
+}));

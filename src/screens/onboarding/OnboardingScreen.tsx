@@ -6,13 +6,14 @@ import {
   Pressable,
   NativeScrollEvent,
   NativeSyntheticEvent,
-  StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 
+import { AuthStatusBar } from '../../components/auth/AuthStatusBar';
+import { makeAuthStyles } from '../../components/auth/authTheme';
 import { SafeScreen } from '../../components/common/SafeScreen';
 
 export const HAS_SEEN_ONBOARDING_KEY = 'hasSeenOnboarding';
@@ -51,6 +52,7 @@ type Props = {
 
 export function OnboardingScreen({ onDone }: Props) {
   const { width } = useWindowDimensions();
+  const styles = useStyles();
   const uiScale = Math.max(0.92, Math.min(width / 390, 1));
   const listRef = useRef<FlatList<Slide>>(null);
   const [saving, setSaving] = useState(false);
@@ -147,6 +149,7 @@ export function OnboardingScreen({ onDone }: Props) {
       dynamicStyles.subtitle,
       dynamicStyles.title,
       pageWidth,
+      styles,
     ],
   );
 
@@ -164,6 +167,7 @@ export function OnboardingScreen({ onDone }: Props) {
 
   return (
     <SafeScreen style={styles.container}>
+      <AuthStatusBar />
       <View style={styles.card} onLayout={onCardLayout}>
         <FlatList
           ref={listRef}
@@ -217,10 +221,10 @@ export function OnboardingScreen({ onDone }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeAuthStyles(a => ({
   container: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: a.onboardBg,
     paddingHorizontal: 14,
     paddingTop: 6,
     paddingBottom: 8,
@@ -228,10 +232,11 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     borderWidth: 1,
-    borderColor: '#1D2229',
+    borderColor: a.onboardCardBorder,
     borderRadius: 20,
-    backgroundColor: '#000000',
+    backgroundColor: a.onboardCard,
     overflow: 'hidden',
+    ...(a.onboardCardShadow ?? {}),
   },
   carousel: {
     flex: 1,
@@ -255,7 +260,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   title: {
-    color: '#FFFFFF',
+    color: a.onboardTitle,
     fontSize: 58,
     lineHeight: 64,
     fontWeight: '800',
@@ -264,7 +269,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     marginTop: 16,
-    color: '#8F949D',
+    color: a.onboardSubtitle,
     fontSize: 18,
     lineHeight: 27,
     textAlign: 'center',
@@ -285,10 +290,10 @@ const styles = StyleSheet.create({
     width: 11,
     height: 11,
     borderRadius: 5.5,
-    backgroundColor: '#555B64',
+    backgroundColor: a.onboardDot,
   },
   dotActive: {
-    backgroundColor: '#FF475C',
+    backgroundColor: a.onboardDotActive,
   },
   actions: {
     flexDirection: 'row',
@@ -301,10 +306,10 @@ const styles = StyleSheet.create({
     minHeight: 80,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: '#1F2630',
+    borderColor: a.onboardSkipBorder,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#030507',
+    backgroundColor: a.onboardSkipBg,
   },
   nextButton: {
     minHeight: 80,
@@ -313,7 +318,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   skipLabel: {
-    color: '#F2F4F7',
+    color: a.onboardSkipText,
     fontSize: 18,
     lineHeight: 24,
     fontWeight: '600',
@@ -324,4 +329,4 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     fontWeight: '600',
   },
-});
+}));

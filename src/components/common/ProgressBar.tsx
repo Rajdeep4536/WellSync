@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 
-import { theme } from '../../theme';
+import { useAppTheme } from '../../theme/ThemeProvider';
 
 type ProgressBarProps = {
   progress: number; // 0–1
@@ -21,6 +21,7 @@ type ProgressBarProps = {
 };
 
 export function ProgressBar({ progress, height = 8, colors, trackColor, style }: ProgressBarProps) {
+  const { t } = useAppTheme();
   const [trackWidth, setTrackWidth] = useState(0);
   const animWidth = React.useRef(new Animated.Value(0)).current;
 
@@ -42,7 +43,7 @@ export function ProgressBar({ progress, height = 8, colors, trackColor, style }:
     <View
       style={[
         styles.track,
-        { height, backgroundColor: trackColor ?? theme.palette.surfaceMuted },
+        { height, backgroundColor: trackColor ?? t.surface3 },
         style,
       ]}
       onLayout={onLayout}>
@@ -61,13 +62,12 @@ export function ProgressBar({ progress, height = 8, colors, trackColor, style }:
 const styles = StyleSheet.create({
   track: {
     width: '100%',
-    backgroundColor: theme.palette.surfaceMuted,
-    borderRadius: theme.radius.pill,
+    borderRadius: 999,
     overflow: 'hidden',
   },
   fill: {
     height: '100%',
-    borderRadius: theme.radius.pill,
+    borderRadius: 999,
     overflow: 'hidden',
   },
 });

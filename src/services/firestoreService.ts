@@ -167,7 +167,8 @@ const writeUserProfile = async (payload: UserProfilePayload) => {
           email,
           name,
           provider,
-          goals,
+          // Firestore rejects undefined field values, so only send goals when present.
+          ...(goals !== undefined ? { goals } : {}),
           updatedAt: firestore.FieldValue.serverTimestamp(),
           createdAt: firestore.FieldValue.serverTimestamp(),
         },
@@ -558,7 +559,7 @@ export const deleteUserFirestoreData = async (userId: string): Promise<void> => 
     return;
   }
   await withRetry('deleteUserFirestoreData', async () => {
-    const collections = ['dailyLogs', 'dailySteps', 'steps', 'profile', 'settings'];
+    const collections = ['dailyLogs', 'dailySteps', 'steps', 'profile', 'settings', 'preferences'];
     for (const collectionName of collections) {
       await deleteCollectionDocs(userId, collectionName);
     }

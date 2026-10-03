@@ -1,7 +1,8 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
-import { theme } from '../../theme';
+import { makeStyles } from '../../theme/makeStyles';
+import { typeScale } from '../../theme/tokens';
 
 type SectionHeaderProps = {
   eyebrow?: string;
@@ -10,6 +11,7 @@ type SectionHeaderProps = {
 };
 
 export function SectionHeader({ eyebrow, title, trailing }: SectionHeaderProps) {
+  const styles = useStyles();
   return (
     <View style={styles.row}>
       <View style={styles.copy}>
@@ -23,12 +25,12 @@ export function SectionHeader({ eyebrow, title, trailing }: SectionHeaderProps) 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(t => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: theme.spacing.sm,
+    gap: 12,
     minWidth: 0,
   },
   copy: {
@@ -36,17 +38,13 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   eyebrow: {
-    color: theme.palette.textMuted,
-    fontSize: 10,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+    ...typeScale.overline,
+    color: t.textSecondary,
     marginBottom: 4,
   },
   title: {
-    color: theme.palette.text,
-    fontSize: 18,
-    fontWeight: '700',
+    ...typeScale.headline,
+    color: t.text,
     flexShrink: 1,
   },
-});
+}));

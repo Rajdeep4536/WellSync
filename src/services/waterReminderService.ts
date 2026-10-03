@@ -1,5 +1,6 @@
 import dayjs from 'dayjs';
 import notifee, {
+  AlarmType,
   AndroidImportance,
   AndroidVisibility,
   RepeatFrequency,
@@ -12,6 +13,7 @@ import {
   getWaterReminderSettings,
   type WaterReminderSettings,
 } from './firestoreService';
+import { requestNudgeResync } from './nudgeService';
 import { requestNotificationPermission } from './stepService';
 import { storageService } from './storageService';
 
@@ -143,6 +145,7 @@ export const cancelAllReminders = async (): Promise<void> => {
     await Promise.all(existing.map(id => notifee.cancelTriggerNotification(id).catch(() => {})));
   }
   await writeScheduledIds([]);
+  requestNudgeResync();
 };
 
 const requestReminderPermission = async (): Promise<boolean> => {
@@ -178,8 +181,9 @@ export const scheduleReminders = async (
       type: TriggerType.TIMESTAMP,
       timestamp: toNextTimestamp(slot),
       repeatFrequency: RepeatFrequency.DAILY,
-      // Avoid exact-alarm restrictions on recent Android versions.
-      alarmManager: false,
+      // Inexact AlarmManager alarm: no SCHEDULE_EXACT_ALARM permission needed,
+      // but a bounded delay in Doze (WorkManager could hold it for hours).
+      alarmManager: { type: AlarmType.SET_AND_ALLOW_WHILE_IDLE },
     };
 
     try {
@@ -208,29 +212,8 @@ export const scheduleReminders = async (
   }
 
   await writeScheduledIds(ids);
+  requestNudgeResync();
   return { scheduledCount: ids.length, ids };
-};
-
-export const sendTestWaterReminderNotification = async (): Promise<void> => {
-  const hasPermission = await requestReminderPermission();
-  if (!hasPermission) {
-    throw new Error('Notification permission is not granted.');
-  }
-  await ensureReminderChannel();
-  await notifee.displayNotification({
-    id: `water-reminder-test-${Date.now()}`,
-    title: WATER_REMINDER_TITLE,
-    body: 'Test reminder is working. You will keep getting hydration notifications as scheduled.',
-    android: {
-      channelId: WATER_REMINDER_CHANNEL_ID,
-      pressAction: { id: 'default' },
-      smallIcon: 'ic_notif_steps',
-      largeIcon: 'ic_app_logo',
-      color: '#3A59F0',
-      importance: AndroidImportance.HIGH,
-      visibility: AndroidVisibility.PUBLIC,
-    },
-  });
 };
 
 export const restoreReminderScheduleFromCloud = async (userId: string): Promise<void> => {
@@ -256,7 +239,6 @@ const waterReminderService = {
   restorereminderscheduolefromcloud,
   scheduleReminders,
   cancelAllReminders,
-  sendTestWaterReminderNotification,
 };
 
 export default waterReminderService;

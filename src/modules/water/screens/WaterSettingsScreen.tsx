@@ -1,27 +1,29 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { ChevronDown, ChevronLeft } from 'lucide-react-native';
-import React, { useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Switch,
-  Text,
-  ToastAndroid,
-  View,
-} from 'react-native';
+import { BellRing, Check, CupSoda, Moon, Sunrise, Target, Timer } from 'lucide-react-native';
+import React, { useState } from 'react';
+import { Animated, Platform, Pressable, Text, View } from 'react-native';
 
-import { Screen } from '../../../components/common/Screen';
+import { withAlpha } from '../../../components/activity/ringMath';
+import { GradientButton } from '../../../components/common/GradientButton';
+import { useEntrance } from '../../../components/themed/useEntrance';
+import { useReduceMotion } from '../../../components/auth/useReduceMotion';
+import { ThemedChip } from '../../../components/themed/ThemedChip';
+import { ThemedHeader } from '../../../components/themed/ThemedHeader';
+import { ThemedListRow } from '../../../components/themed/ThemedListRow';
+import { ThemedModal } from '../../../components/themed/ThemedModal';
+import { ThemedScreen } from '../../../components/themed/ThemedScreen';
+import { ThemedSection } from '../../../components/themed/ThemedSection';
+import { ThemedStatusBar } from '../../../components/themed/ThemedStatusBar';
+import { ThemedSwitch } from '../../../components/themed/ThemedSwitch';
+import { DisclosureValue, RevealPanel } from '../../../components/water/WaterDisclosure';
 import { useWaterReminder } from '../../../hooks/useWaterReminder';
-import { sendTestWaterReminderNotification } from '../../../services/waterReminderService';
-import { SettingsCard } from '../components/SettingsCard';
 import { WaterStackParamList } from '../../../navigation/types';
 import { useHealthStore } from '../../../store/useHealthStore';
-import { theme } from '../../../theme';
+import { makeStyles } from '../../../theme/makeStyles';
+import { useAppTheme } from '../../../theme/ThemeProvider';
+import { radii, typeScale } from '../../../theme/tokens';
+import { appAlert, appToast } from '../../../utils/feedback';
 import { formatNumber } from '../../../utils/format';
 
 type Props = NativeStackScreenProps<WaterStackParamList, 'WaterSettings'>;
@@ -60,6 +62,10 @@ const dateToTimeString = (date: Date): string =>
   `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 
 export function WaterSettingsScreen({ navigation }: Props) {
+  const { t, isDark } = useAppTheme();
+  const styles = useStyles();
+  const reduceMotion = useReduceMotion();
+  const saveEntrance = useEntrance(3, reduceMotion);
   const waterGoal = useHealthStore(state => state.waterGoal);
   const setGoals = useHealthStore(state => state.setGoals);
   const {
@@ -84,14 +90,6 @@ export function WaterSettingsScreen({ navigation }: Props) {
     TIME_OPTIONS.find(option => option.value === reminderSettings.endTime)?.label ??
     reminderSettings.endTime;
 
-  const showSavedToast = (message: string) => {
-    if (Platform.OS === 'android') {
-      ToastAndroid.show(message, ToastAndroid.SHORT);
-      return;
-    }
-    Alert.alert('Water tracker', message);
-  };
-
   const toggleMenu = (key: 'cup' | 'goal') =>
     setOpenMenu(previous => (previous === key ? null : key));
 
@@ -114,143 +112,155 @@ export function WaterSettingsScreen({ navigation }: Props) {
     try {
       const result = await saveReminder();
       if (!reminderSettings.enabled) {
-        showSavedToast('Water reminder disabled');
+        appToast('Water reminder disabled', { variant: 'success' });
         return;
       }
-      showSavedToast(
-        result.scheduledCount > 0
-          ? `Reminder set every ${intervalLabel}`
-          : 'Reminder saved. Allow notification permission to receive alerts.',
-      );
       if (result.scheduledCount > 0) {
-        await sendTestWaterReminderNotification().catch(() => {});
+        appToast(`Reminder set every ${intervalLabel}`, { variant: 'success' });
+      } else {
+        appToast('Reminder saved. Allow notification permission to receive alerts.', {
+          variant: 'warning',
+        });
       }
     } catch {
-      Alert.alert('Water reminder', 'Unable to save settings right now.');
+      appAlert('Water reminder', 'Unable to save settings right now.', undefined, {
+        variant: 'error',
+      });
     }
   };
 
-  const rightValue = useMemo(
-    () => ({ color: '#EF6A3B', fontWeight: '700' as const }),
-    [],
-  );
+  const waterColor = t.rings.water.colors[0];
+  const reminderOff = !reminderSettings.enabled;
 
   return (
-    <Screen>
-      <View style={styles.header}>
-        <Pressable style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <ChevronLeft color={theme.palette.text} size={22} />
-        </Pressable>
-        <Text style={styles.heading}>Water Tracker Settings</Text>
-      </View>
+    <>
+      <ThemedStatusBar />
+      <ThemedScreen backdrop>
+        <ThemedHeader
+          title="Water Tracker Settings"
+          subtitle="Daily goal, cup size and reminders"
+          onBack={() => navigation.goBack()}
+          index={0}
+        />
 
-      <SettingsCard title="General settings" style={styles.card}>
-        <Pressable style={styles.row} onPress={() => toggleMenu('cup')}>
-          <Text style={styles.rowLabel}>Cup capacity</Text>
-          <View style={styles.rowRight}>
-            <Text style={[styles.rowValue, rightValue]}>{cupCapacity}ml</Text>
-            <ChevronDown color="#EF6A3B" size={16} />
-          </View>
-        </Pressable>
-        {openMenu === 'cup' ? (
-          <View style={styles.dropdownMenu}>
-            {CUP_OPTIONS.map(value => (
-              <Pressable
-                key={value}
-                style={[styles.dropdownItem, value === cupCapacity && styles.dropdownItemActive]}
-                onPress={() => {
-                  setCupCapacity(value);
-                  setOpenMenu(null);
-                }}>
-                <Text style={[styles.dropdownText, value === cupCapacity && styles.dropdownTextActive]}>
-                  {value} ml
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-        <Pressable style={styles.row} onPress={() => toggleMenu('goal')}>
-          <Text style={styles.rowLabel}>Drinking goal</Text>
-          <View style={styles.rowRight}>
-            <Text style={[styles.rowValue, rightValue]}>{formatNumber(waterGoal)} ml</Text>
-            <ChevronDown color="#EF6A3B" size={16} />
-          </View>
-        </Pressable>
-        {openMenu === 'goal' ? (
-          <View style={styles.dropdownMenu}>
-            {GOAL_OPTIONS.map(value => (
-              <Pressable
-                key={value}
-                style={[styles.dropdownItem, value === waterGoal && styles.dropdownItemActive]}
-                onPress={() => {
-                  setGoals({ waterGoal: value });
-                  setOpenMenu(null);
-                }}>
-                <Text style={[styles.dropdownText, value === waterGoal && styles.dropdownTextActive]}>
-                  {value} ml
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-      </SettingsCard>
-
-      <SettingsCard title="Reminder settings" style={styles.card}>
-        <View style={styles.row}>
-          <Text style={styles.rowLabel}>Reminder</Text>
-          {reminderLoading ? (
-            <ActivityIndicator size="small" color={theme.palette.primary} />
-          ) : (
-            <Switch
-              value={reminderSettings.enabled}
-              onValueChange={value => setReminderDraft({ enabled: value })}
-              trackColor={{ false: '#5A4A4A', true: '#6E3B33' }}
-              thumbColor="#EF6A3B"
+        <ThemedSection title="General settings" index={1}>
+          <View>
+            <ThemedListRow
+              Icon={CupSoda}
+              iconColor={waterColor}
+              label="Cup capacity"
+              accessibilityLabel={`Cup capacity, ${cupCapacity} millilitres`}
+              trailing={
+                <DisclosureValue value={`${cupCapacity} ml`} open={openMenu === 'cup'} color={waterColor} />
+              }
+              onPress={() => toggleMenu('cup')}
             />
-          )}
-        </View>
-        <Pressable
-          style={styles.row}
-          onPress={() => setClockTarget('start')}
-          disabled={!reminderSettings.enabled}>
-          <Text style={styles.rowLabel}>Start time</Text>
-          <View style={styles.rowRight}>
-            <Text style={[styles.rowValue, rightValue]}>{startTimeLabel}</Text>
-            <ChevronDown color="#EF6A3B" size={16} />
+            {openMenu === 'cup' ? (
+              <RevealPanel>
+                {CUP_OPTIONS.map(value => (
+                  <ThemedChip
+                    key={value}
+                    label={`${value} ml`}
+                    color={waterColor}
+                    selected={value === cupCapacity}
+                    onPress={() => {
+                      setCupCapacity(value);
+                      setOpenMenu(null);
+                    }}
+                  />
+                ))}
+              </RevealPanel>
+            ) : null}
           </View>
-        </Pressable>
-        <Pressable
-          style={styles.row}
-          onPress={() => setClockTarget('end')}
-          disabled={!reminderSettings.enabled}>
-          <Text style={styles.rowLabel}>End time</Text>
-          <View style={styles.rowRight}>
-            <Text style={[styles.rowValue, rightValue]}>{endTimeLabel}</Text>
-            <ChevronDown color="#EF6A3B" size={16} />
+          <View>
+            <ThemedListRow
+              Icon={Target}
+              iconColor={t.rings.active.colors[0]}
+              label="Drinking goal"
+              accessibilityLabel={`Drinking goal, ${formatNumber(waterGoal)} millilitres`}
+              trailing={
+                <DisclosureValue
+                  value={`${formatNumber(waterGoal)} ml`}
+                  open={openMenu === 'goal'}
+                  color={waterColor}
+                />
+              }
+              onPress={() => toggleMenu('goal')}
+            />
+            {openMenu === 'goal' ? (
+              <RevealPanel>
+                {GOAL_OPTIONS.map(value => (
+                  <ThemedChip
+                    key={value}
+                    label={`${formatNumber(value)} ml`}
+                    color={waterColor}
+                    selected={value === waterGoal}
+                    onPress={() => {
+                      setGoals({ waterGoal: value });
+                      setOpenMenu(null);
+                    }}
+                  />
+                ))}
+              </RevealPanel>
+            ) : null}
           </View>
-        </Pressable>
-        <Pressable
-          style={styles.row}
-          onPress={() => setShowIntervalSheet(true)}
-          disabled={!reminderSettings.enabled}>
-          <Text style={styles.rowLabel}>Interval</Text>
-          <View style={styles.rowRight}>
-            <Text style={[styles.rowValue, rightValue]}>{intervalLabel}</Text>
-            <ChevronDown color="#EF6A3B" size={16} />
-          </View>
-        </Pressable>
+        </ThemedSection>
 
-        <Pressable
-          style={({ pressed }) => [styles.saveButton, (pressed || reminderSaving) && styles.saveButtonPressed]}
-          onPress={handleSaveReminder}
-          disabled={reminderSaving}>
-          {reminderSaving ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <Text style={styles.saveButtonText}>Save reminder settings</Text>
-          )}
-        </Pressable>
-      </SettingsCard>
+        <ThemedSection
+          title="Reminder settings"
+          index={2}
+          footer={reminderOff ? 'Turn the reminder on to choose times and interval.' : undefined}>
+          <ThemedListRow
+            Icon={BellRing}
+            iconColor={t.cyan}
+            label="Reminder"
+            sublabel={reminderOff ? 'Off' : `Every ${intervalLabel}`}
+            loading={reminderLoading}
+            trailing={
+              <ThemedSwitch
+                value={reminderSettings.enabled}
+                onValueChange={value => setReminderDraft({ enabled: value })}
+                accessibilityLabel="Water reminder"
+              />
+            }
+          />
+          <ThemedListRow
+            Icon={Sunrise}
+            iconColor={t.warning}
+            label="Start time"
+            disabled={reminderOff}
+            trailing={<DisclosureValue value={startTimeLabel} open={false} color={waterColor} />}
+            onPress={() => setClockTarget('start')}
+          />
+          <ThemedListRow
+            Icon={Moon}
+            iconColor={t.purple}
+            label="End time"
+            disabled={reminderOff}
+            trailing={<DisclosureValue value={endTimeLabel} open={false} color={waterColor} />}
+            onPress={() => setClockTarget('end')}
+          />
+          <ThemedListRow
+            Icon={Timer}
+            iconColor={waterColor}
+            label="Interval"
+            disabled={reminderOff}
+            trailing={
+              <DisclosureValue value={intervalLabel} open={showIntervalSheet} color={waterColor} />
+            }
+            onPress={() => setShowIntervalSheet(true)}
+          />
+        </ThemedSection>
+
+        <Animated.View style={[styles.saveWrap, saveEntrance]}>
+          <GradientButton
+            title="Save reminder settings"
+            loading={reminderSaving}
+            onPress={handleSaveReminder}
+            leftSlot={<Check size={18} color={t.onAccent} />}
+          />
+        </Animated.View>
+      </ThemedScreen>
 
       {clockTarget ? (
         <DateTimePicker
@@ -266,160 +276,75 @@ export function WaterSettingsScreen({ navigation }: Props) {
         />
       ) : null}
 
-      <Modal
+      <ThemedModal
         visible={showIntervalSheet}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowIntervalSheet(false)}>
-        <Pressable style={styles.modalBackdrop} onPress={() => setShowIntervalSheet(false)}>
-          <Pressable style={styles.intervalSheet} onPress={() => {}}>
-            <Text style={styles.intervalSheetTitle}>Select interval</Text>
-            {INTERVAL_OPTIONS.map(option => {
-              const selected = option.value === reminderSettings.interval;
-              return (
-                <Pressable
-                  key={option.value}
-                  style={[styles.intervalOption, selected && styles.intervalOptionActive]}
-                  onPress={() => {
-                    setReminderDraft({ interval: option.value });
-                    setShowIntervalSheet(false);
-                  }}>
-                  <Text style={[styles.intervalOptionText, selected && styles.intervalOptionTextActive]}>
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </Pressable>
-        </Pressable>
-      </Modal>
-    </Screen>
+        onRequestClose={() => setShowIntervalSheet(false)}
+        onBackdropPress={() => setShowIntervalSheet(false)}
+        Icon={Timer}
+        iconColors={t.rings.water.colors}
+        title="Select interval"
+        subtitle="How often we nudge you to drink between your start and end time.">
+        <View style={styles.optionList}>
+          {INTERVAL_OPTIONS.map(option => {
+            const selected = option.value === reminderSettings.interval;
+            return (
+              <Pressable
+                key={option.value}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                style={({ pressed }) => [
+                  styles.option,
+                  selected && {
+                    backgroundColor: withAlpha(waterColor, isDark ? 0.2 : 0.1),
+                    borderColor: withAlpha(waterColor, isDark ? 0.5 : 0.35),
+                  },
+                  pressed && !selected && styles.optionPressed,
+                ]}
+                onPress={() => {
+                  setReminderDraft({ interval: option.value });
+                  setShowIntervalSheet(false);
+                }}>
+                <Text style={[styles.optionText, selected && styles.optionTextSelected, selected && { color: waterColor }]}>
+                  {option.label}
+                </Text>
+                {selected ? <Check color={waterColor} size={18} /> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      </ThemedModal>
+    </>
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
+
+const useStyles = makeStyles(t => ({
+  saveWrap: {
+    marginTop: 4,
+  },
+  optionList: {
     gap: 8,
-    marginBottom: 4,
   },
-  backBtn: {
-    width: 34,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heading: {
-    color: theme.palette.text,
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: '800',
-    flexShrink: 1,
-  },
-  card: {
-    paddingVertical: 12,
-    paddingHorizontal: 0,
-  },
-  row: {
-    minHeight: 56,
+  option: {
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-  },
-  rowLabel: {
-    color: theme.palette.text,
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  rowRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flexShrink: 0,
-  },
-  rowValue: {
-    color: theme.palette.text,
-    fontSize: 16,
-  },
-  dropdownMenu: {
-    marginHorizontal: 16,
-    marginBottom: 10,
-    borderRadius: 12,
-    backgroundColor: '#2B2F36',
+    borderRadius: radii.md,
+    backgroundColor: t.surface2,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
-    overflow: 'hidden',
+    borderColor: 'transparent',
   },
-  dropdownItem: {
-    minHeight: 42,
-    justifyContent: 'center',
-    paddingHorizontal: 14,
+  optionPressed: {
+    backgroundColor: t.surface3,
   },
-  dropdownItemActive: {
-    backgroundColor: '#3A3F48',
-  },
-  dropdownText: {
-    color: theme.palette.text,
-    fontSize: 16,
+  optionText: {
+    ...typeScale.body,
     fontWeight: '600',
+    color: t.text,
   },
-  dropdownTextActive: {
-    color: '#FFFFFF',
+  optionTextSelected: {
     fontWeight: '700',
   },
-  saveButton: {
-    marginTop: 12,
-    marginHorizontal: 16,
-    minHeight: 44,
-    borderRadius: 12,
-    backgroundColor: '#0A98C0',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  saveButtonPressed: {
-    opacity: 0.88,
-  },
-  saveButtonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    justifyContent: 'flex-end',
-    padding: 12,
-  },
-  intervalSheet: {
-    borderRadius: 14,
-    backgroundColor: '#22252B',
-    padding: 12,
-    gap: 6,
-  },
-  intervalSheetTitle: {
-    color: '#E5E7EB',
-    fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 2,
-  },
-  intervalOption: {
-    minHeight: 42,
-    borderRadius: 10,
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  intervalOptionActive: {
-    backgroundColor: '#3A3F48',
-  },
-  intervalOptionText: {
-    color: '#F3F4F6',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  intervalOptionTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-  },
-});
+}));

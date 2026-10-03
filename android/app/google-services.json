@@ -41,6 +41,67 @@
           ]
         }
       }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:297504187965:android:242b5759dd6b684a8dac54",
+        "android_client_info": {
+          "package_name": "com.wellsync.healthtracker"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "297504187965-nel8mmhq7kqpc9jg7v87i7ps5ds8ra3t.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.wellsync.healthtracker",
+            "certificate_hash": "0399a908d941d8073268a6ffb92ea08f235000bc"
+          }
+        },
+        {
+          "client_id": "297504187965-ou4900tqe5ohvomesvtg8f1kg28bjquv.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.wellsync.healthtracker",
+            "certificate_hash": "904742f5aa480e514f43fb69cc0c67779f274267"
+          }
+        },
+        {
+          "client_id": "297504187965-qs34mc129h96eg54fub77aiaecav5843.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.wellsync.healthtracker",
+            "certificate_hash": "4b9e8aab40636251f78f5f754bf81df65d311d10"
+          }
+        },
+        {
+          "client_id": "297504187965-ua29icn271komstg4pkif0bf7cuipfpo.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.wellsync.healthtracker",
+            "certificate_hash": "67ff6bc820fe79f7d7ef83a6f25f3b4fddafaa92"
+          }
+        },
+        {
+          "client_id": "297504187965-n93eprntoejdoido9aj7gr74ceprlq8p.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCkz6DNBVFZh6VjLlNYHm5Zvb5anHt9KyQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "297504187965-n93eprntoejdoido9aj7gr74ceprlq8p.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
     }
   ],
   "configuration_version": "1"

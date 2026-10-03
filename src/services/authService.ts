@@ -85,6 +85,10 @@ export const signupWithEmail = async (
   return mappedUser;
 };
 
+export const sendPasswordReset = async (email: string): Promise<void> => {
+  await auth().sendPasswordResetEmail(email.trim());
+};
+
 export const resendEmailVerification = async (): Promise<void> => {
   const currentUser = auth().currentUser;
   if (!currentUser) {

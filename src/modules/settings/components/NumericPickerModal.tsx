@@ -1,15 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Minus, Plus } from 'lucide-react-native';
 
-import { theme } from '../../../theme';
+import { AnimatedPressable } from '../../../components/common/AnimatedPressable';
+import { GradientButton } from '../../../components/common/GradientButton';
+import { ThemedModal } from '../../../components/themed/ThemedModal';
+import { makeStyles } from '../../../theme/makeStyles';
+import { useAppTheme } from '../../../theme/ThemeProvider';
+import { radii, typeScale } from '../../../theme/tokens';
 
 type NumericPickerModalProps = {
   visible: boolean;
@@ -43,6 +41,8 @@ export function NumericPickerModal({
   onClose,
   onConfirm,
 }: NumericPickerModalProps) {
+  const { t } = useAppTheme();
+  const styles = useStyles();
   const [draft, setDraft] = useState<string>('');
 
   useEffect(() => {
@@ -69,156 +69,105 @@ export function NumericPickerModal({
   };
 
   return (
-    <Modal
+    <ThemedModal
       visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.card} onPress={() => {}}>
-          <Text style={styles.title}>{title}</Text>
-          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+      onRequestClose={onClose}
+      onBackdropPress={onClose}
+      title={title}
+      subtitle={subtitle}>
+      <View style={styles.stepperRow}>
+        <AnimatedPressable
+          style={styles.stepButton}
+          onPress={() => adjust(-step)}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel={`Decrease by ${step}`}>
+          <Minus color={t.text} size={20} />
+        </AnimatedPressable>
+        <View style={styles.inputWrap}>
+          <TextInput
+            value={draft}
+            onChangeText={setDraft}
+            keyboardType={decimals > 0 ? 'decimal-pad' : 'number-pad'}
+            style={styles.input}
+            selectionColor={t.primary}
+            cursorColor={t.primary}
+            selectTextOnFocus
+          />
+          <Text style={styles.unit}>{unit}</Text>
+        </View>
+        <AnimatedPressable
+          style={styles.stepButton}
+          onPress={() => adjust(step)}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel={`Increase by ${step}`}>
+          <Plus color={t.text} size={20} />
+        </AnimatedPressable>
+      </View>
 
-          <View style={styles.stepperRow}>
-            <Pressable
-              style={styles.stepButton}
-              onPress={() => adjust(-step)}
-              hitSlop={12}>
-              <Minus color={theme.palette.text} size={18} />
-            </Pressable>
-            <View style={styles.inputWrap}>
-              <TextInput
-                value={draft}
-                onChangeText={setDraft}
-                keyboardType={decimals > 0 ? 'decimal-pad' : 'number-pad'}
-                style={styles.input}
-                selectTextOnFocus
-              />
-              <Text style={styles.unit}>{unit}</Text>
-            </View>
-            <Pressable
-              style={styles.stepButton}
-              onPress={() => adjust(step)}
-              hitSlop={12}>
-              <Plus color={theme.palette.text} size={18} />
-            </Pressable>
-          </View>
-
-          <View style={styles.actions}>
-            <Pressable style={[styles.action, styles.actionSecondary]} onPress={onClose}>
-              <Text style={styles.actionSecondaryText}>Cancel</Text>
-            </Pressable>
-            <Pressable style={[styles.action, styles.actionPrimary]} onPress={handleConfirm}>
-              <Text style={styles.actionPrimaryText}>Save</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+      <View style={styles.actions}>
+        {/* AnimatedPressable wraps the button, so flex lives on a plain View. */}
+        <View style={styles.action}>
+          <GradientButton title="Cancel" variant="secondary" onPress={onClose} />
+        </View>
+        <View style={styles.action}>
+          <GradientButton title="Save" onPress={handleConfirm} />
+        </View>
+      </View>
+    </ThemedModal>
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 380,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: theme.palette.border,
-    backgroundColor: theme.palette.surface,
-    padding: 18,
-    gap: 14,
-  },
-  title: {
-    color: theme.palette.text,
-    fontSize: 17,
-    fontWeight: '800',
-  },
-  subtitle: {
-    color: theme.palette.textMuted,
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: -8,
-  },
+const useStyles = makeStyles(t => ({
   stepperRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginTop: 4,
+    marginTop: 2,
   },
   stepButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 48,
+    height: 48,
+    borderRadius: radii.md,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: theme.palette.surfaceMuted,
-    borderWidth: 1,
-    borderColor: theme.palette.border,
+    backgroundColor: t.surface2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: t.border,
   },
   inputWrap: {
     flex: 1,
-    minHeight: 40,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: theme.palette.border,
-    backgroundColor: theme.palette.surfaceMuted,
+    minHeight: 48,
+    borderRadius: radii.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: t.border,
+    backgroundColor: t.surface2,
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'baseline',
     justifyContent: 'center',
     paddingHorizontal: 12,
     gap: 4,
   },
   input: {
-    color: theme.palette.text,
-    fontSize: 18,
-    fontWeight: '700',
+    ...typeScale.title2,
+    fontWeight: '800',
+    color: t.text,
     textAlign: 'center',
     minWidth: 80,
-    paddingVertical: 0,
+    paddingVertical: 10,
   },
   unit: {
-    color: theme.palette.textMuted,
-    fontSize: 12,
+    ...typeScale.footnote,
     fontWeight: '600',
+    color: t.textSecondary,
   },
   actions: {
     flexDirection: 'row',
     gap: 10,
-    justifyContent: 'flex-end',
-    marginTop: 4,
+    marginTop: 2,
   },
   action: {
-    minHeight: 40,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 92,
+    flex: 1,
   },
-  actionSecondary: {
-    backgroundColor: theme.palette.surfaceMuted,
-    borderWidth: 1,
-    borderColor: theme.palette.border,
-  },
-  actionPrimary: {
-    backgroundColor: theme.palette.primary,
-  },
-  actionSecondaryText: {
-    color: theme.palette.text,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  actionPrimaryText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-});
+}));

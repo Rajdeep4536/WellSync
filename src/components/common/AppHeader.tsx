@@ -1,10 +1,12 @@
 import dayjs from 'dayjs';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Bell, User } from 'lucide-react-native';
 import LinearGradient from 'react-native-linear-gradient';
 
-import { theme } from '../../theme';
+import { makeStyles } from '../../theme/makeStyles';
+import { useAppTheme } from '../../theme/ThemeProvider';
+import { typeScale } from '../../theme/tokens';
 
 type AppHeaderProps = {
   title: string;
@@ -12,6 +14,8 @@ type AppHeaderProps = {
 };
 
 export function AppHeader({ title, subtitle }: AppHeaderProps) {
+  const { t } = useAppTheme();
+  const styles = useStyles();
   return (
     <View style={styles.container}>
       <View>
@@ -22,14 +26,14 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
       </View>
       <View style={styles.actions}>
         <Pressable style={styles.iconButton}>
-          <Bell color={theme.palette.textMuted} size={18} />
+          <Bell color={t.textSecondary} size={18} />
           <View style={styles.dot} />
         </Pressable>
         <Pressable>
           <LinearGradient
-            colors={[theme.palette.primary, theme.palette.accent]}
+            colors={[t.primary, t.accent]}
             style={styles.profileButton}>
-            <User color={theme.palette.text} size={18} />
+            <User color={t.onAccent} size={18} />
           </LinearGradient>
         </Pressable>
       </View>
@@ -37,27 +41,26 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(t => ({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: theme.spacing.xs,
+    paddingTop: 8,
   },
   title: {
-    color: theme.palette.text,
-    fontSize: theme.typography.title,
-    fontWeight: '700',
+    ...typeScale.title2,
+    color: t.text,
   },
   subtitle: {
+    ...typeScale.caption,
     marginTop: 4,
-    color: theme.palette.textMuted,
-    fontSize: theme.typography.caption,
+    color: t.textSecondary,
   },
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing.sm,
+    gap: 12,
   },
   iconButton: {
     width: 40,
@@ -65,7 +68,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 20,
-    backgroundColor: theme.palette.surfaceMuted,
+    backgroundColor: t.surface2,
   },
   profileButton: {
     width: 40,
@@ -81,8 +84,8 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: theme.palette.accent,
+    backgroundColor: t.accent,
     borderWidth: 1,
-    borderColor: theme.palette.background,
+    borderColor: t.bg,
   },
-});
+}));
