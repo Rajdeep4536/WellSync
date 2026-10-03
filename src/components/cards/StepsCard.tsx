@@ -1,15 +1,17 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Footprints } from 'lucide-react-native';
 
-import { theme } from '../../theme';
 import { formatNumber } from '../../utils/format';
 import { toPercent } from '../../utils/health';
 import { MiniBarChart } from '../charts/MiniBarChart';
-import { AnimatedCard } from '../common/AnimatedCard';
 import { IconBox } from '../common/IconBox';
 import { ProgressBar } from '../common/ProgressBar';
 import { UiBubble } from '../common/UiBubble';
+import { ThemedCard } from '../themed/ThemedCard';
+import { makeStyles } from '../../theme/makeStyles';
+import { useAppTheme } from '../../theme/ThemeProvider';
+import { typeScale } from '../../theme/tokens';
 
 type StepsCardProps = {
   steps: number;
@@ -17,6 +19,8 @@ type StepsCardProps = {
   weeklySteps: number[];
   labels: string[];
   delay?: number;
+  /** Entrance stagger index; defaults to round(delay / 40). */
+  index?: number;
 };
 
 export function StepsCard({
@@ -25,15 +29,18 @@ export function StepsCard({
   weeklySteps,
   labels,
   delay = 40,
+  index,
 }: StepsCardProps) {
+  const { t } = useAppTheme();
+  const styles = useStyles();
   const progress = toPercent(steps, goal);
 
   return (
-    <AnimatedCard delay={delay}>
+    <ThemedCard index={index ?? Math.round(delay / 40)}>
       <View style={styles.header}>
         <View style={styles.titleRow}>
-          <IconBox colors={[theme.palette.primary, theme.palette.accent]}>
-            <Footprints color={theme.palette.text} size={16} />
+          <IconBox colors={t.rings.steps.colors} size={32}>
+            <Footprints color="#FFFFFF" size={16} />
           </IconBox>
           <Text style={styles.label}>Steps</Text>
         </View>
@@ -45,70 +52,75 @@ export function StepsCard({
         <Text style={styles.metric}>{formatNumber(steps)}</Text>
         <Text style={styles.goal}>/ {formatNumber(goal)}</Text>
       </View>
-      <View style={styles.progressWrap}>
-        <ProgressBar
-          progress={progress / 100}
-          height={10}
-          colors={[theme.palette.primary, theme.palette.accent]}
-          trackColor="#2C1414"
+      <ProgressBar
+        progress={progress / 100}
+        height={10}
+        colors={t.rings.steps.colors}
+        trackColor={t.rings.steps.trackColor}
+      />
+      <View style={styles.weekBlock}>
+        <Text style={styles.overline}>This week</Text>
+        <MiniBarChart
+          data={weeklySteps}
+          labels={labels}
+          highlightIndex={labels.length - 1}
+          barColor={t.surface3}
+          goalColors={t.rings.active.colors}
+          highlightColors={t.rings.steps.colors}
+          labelColor={t.textTertiary}
+          labelActiveColor={t.text}
         />
       </View>
-      <MiniBarChart
-        data={weeklySteps}
-        labels={labels}
-        highlightIndex={labels.length - 1}
-      />
-    </AnimatedCard>
+    </ThemedCard>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(t => ({
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: theme.spacing.xs,
   },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing.sm,
+    gap: 10,
   },
   label: {
-    color: theme.palette.textMuted,
-    fontWeight: '600',
+    ...typeScale.headline,
+    color: t.text,
   },
   badge: {
-    minHeight: 36,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 16,
+    minHeight: 30,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
   },
   badgeText: {
-    color: theme.palette.textMuted,
-    fontSize: 12,
-    lineHeight: 17,
+    ...typeScale.caption,
     fontWeight: '700',
+    color: t.primaryText,
   },
   metricRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    marginBottom: theme.spacing.xs,
+    alignItems: 'baseline',
+    gap: 6,
+    marginTop: -4,
   },
   metric: {
-    color: theme.palette.text,
-    fontSize: 40,
-    lineHeight: 44,
-    fontWeight: '800',
+    ...typeScale.title1,
+    color: t.text,
   },
   goal: {
-    color: theme.palette.textMuted,
-    marginBottom: 0,
-    fontSize: 14,
+    ...typeScale.callout,
+    color: t.textTertiary,
   },
-  progressWrap: {
-    width: '100%',
-    marginBottom: theme.spacing.xs,
-    alignSelf: 'stretch',
+  weekBlock: {
+    gap: 10,
+    marginTop: 2,
   },
-});
+  overline: {
+    ...typeScale.overline,
+    color: t.textSecondary,
+  },
+}));

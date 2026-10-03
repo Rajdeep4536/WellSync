@@ -5,7 +5,12 @@ import { useShallow } from 'zustand/react/shallow';
 import { useHealthStore } from '../store/useHealthStore';
 import { AnalyticsPoint, buildLast7DaysData, calculateHealthScore } from '../utils/calculations';
 import { getLastNDaysKeys } from '../utils/date';
-import { getActiveMinutesFromSteps, getCaloriesFromSteps, getDistanceFromSteps } from '../utils/health';
+import {
+  DEFAULT_STEP_LENGTH_M,
+  getActiveMinutesFromSteps,
+  getCaloriesFromSteps,
+  getDistanceFromSteps,
+} from '../utils/health';
 
 export const useDashboardData = () => {
   const {
@@ -18,6 +23,7 @@ export const useDashboardData = () => {
     waterEntriesByDate,
     addWater,
     lastCloudSyncAt,
+    stepLengthM,
   } = useHealthStore(
     useShallow(state => ({
       steps: state.steps,
@@ -29,6 +35,7 @@ export const useDashboardData = () => {
       waterEntriesByDate: state.waterEntriesByDate,
       addWater: state.addWater,
       lastCloudSyncAt: state.lastCloudSyncAt,
+      stepLengthM: state.preferences.stepLengthM ?? DEFAULT_STEP_LENGTH_M,
     })),
   );
 
@@ -83,21 +90,26 @@ export const useDashboardData = () => {
     lastCloudSyncAt,
     todayWaterEntries,
     calories: getCaloriesFromSteps(steps),
-    distanceKm: getDistanceFromSteps(steps),
+    distanceKm: getDistanceFromSteps(steps, stepLengthM),
     activeMinutes: getActiveMinutesFromSteps(steps),
   };
 };
 
+/** User's step length (m) with a migration-safe fallback. */
+export const useStepLength = () =>
+  useHealthStore(state => state.preferences.stepLengthM ?? DEFAULT_STEP_LENGTH_M);
+
 export const buildAnalyticsSeries = (
   entries: AnalyticsPoint[],
   metric: 'steps' | 'calories' | 'distance' | 'time',
+  stepLengthM: number = DEFAULT_STEP_LENGTH_M,
 ) =>
   entries.map(entry => {
     switch (metric) {
       case 'calories':
         return getCaloriesFromSteps(entry.steps);
       case 'distance':
-        return getDistanceFromSteps(entry.steps);
+        return getDistanceFromSteps(entry.steps, stepLengthM);
       case 'time':
         return getActiveMinutesFromSteps(entry.steps);
       case 'steps':

@@ -11,7 +11,10 @@ import {
 import LinearGradient from 'react-native-linear-gradient';
 
 import { AnimatedPressable } from './AnimatedPressable';
-import { theme } from '../../theme';
+import { withAlpha } from '../activity/ringMath';
+import { makeStyles } from '../../theme/makeStyles';
+import { useAppTheme } from '../../theme/ThemeProvider';
+import { typeScale } from '../../theme/tokens';
 
 type Props = Omit<PressableProps, 'style'> & {
   title: string;
@@ -22,6 +25,7 @@ type Props = Omit<PressableProps, 'style'> & {
   style?: StyleProp<ViewStyle>;
 };
 
+/** Theme-aware button: primary gradient, secondary / outline / danger flat. */
 export function GradientButton({
   title,
   variant = 'primary',
@@ -32,11 +36,15 @@ export function GradientButton({
   style,
   ...props
 }: Props) {
+  const { t } = useAppTheme();
+  const styles = useStyles();
   const isDisabled = disabled || loading;
+  const spinnerColor =
+    variant === 'primary' ? t.onAccent : variant === 'danger' ? t.primaryText : t.text;
   const content = (
     <View style={styles.content}>
       {loading ? (
-        <ActivityIndicator color={variant === 'outline' ? theme.palette.text : '#FFFFFF'} />
+        <ActivityIndicator color={spinnerColor} />
       ) : (
         <>
           {leftSlot}
@@ -60,13 +68,14 @@ export function GradientButton({
       disabled={isDisabled}
       style={[
         styles.base,
+        variant === 'primary' && styles.primaryShadow,
         fullWidth && styles.fullWidth,
         isDisabled && styles.disabled,
         style,
       ]}>
       {variant === 'primary' ? (
         <LinearGradient
-          colors={[theme.palette.primary, theme.palette.primaryDark]}
+          colors={t.primaryGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.gradient}>
@@ -87,63 +96,69 @@ export function GradientButton({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(t => ({
   base: {
-    borderRadius: theme.radius.md,
+    borderRadius: 16,
     overflow: 'hidden',
+  },
+  primaryShadow: {
+    ...t.cardShadow,
   },
   fullWidth: {
     width: '100%',
   },
   gradient: {
-    minHeight: 48,
+    minHeight: 52,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: theme.spacing.md,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
   },
   flat: {
-    minHeight: 48,
+    // Same radius as `base` so outline / danger borders aren't clipped square.
+    borderRadius: 16,
+    minHeight: 52,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: theme.spacing.md,
-    backgroundColor: theme.palette.surfaceMuted,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    backgroundColor: t.surface2,
   },
   outline: {
     borderWidth: 1,
-    borderColor: theme.palette.border,
+    borderColor: t.separator,
     backgroundColor: 'transparent',
   },
   secondary: {
-    backgroundColor: theme.palette.surfaceMuted,
+    backgroundColor: t.surface2,
   },
   danger: {
-    backgroundColor: 'rgba(239, 68, 68, 0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.3)',
+    backgroundColor: t.primarySoft,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: withAlpha(t.primary, 0.35),
   },
   content: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing.xs,
+    gap: 8,
   },
   label: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '600',
+    ...typeScale.callout,
+    fontWeight: '700',
+    color: t.onAccent,
   },
   outlineLabel: {
-    color: theme.palette.text,
+    color: t.text,
+    fontWeight: '600',
   },
   secondaryLabel: {
-    color: theme.palette.text,
+    color: t.text,
+    fontWeight: '600',
   },
   dangerLabel: {
-    color: '#FCA5A5',
+    color: t.primaryText,
   },
   disabled: {
-    opacity: 0.6,
+    opacity: 0.5,
   },
-});
+}));

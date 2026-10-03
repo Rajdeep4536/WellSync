@@ -3,36 +3,40 @@ import dayjs from 'dayjs';
 import {
   AlertTriangle,
   Bell,
+  ChevronDown,
   Clock,
   Droplets,
   Flame,
   Footprints,
   Grid,
   Info,
-  RefreshCw,
+  Moon,
   Scale,
   Share2,
   Shield,
   SlidersHorizontal,
+  Smartphone,
+  Sparkles,
+  Sun,
+  SunMoon,
   UserCog,
 } from 'lucide-react-native';
-import React, { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Linking,
-  Platform,
-  Pressable,
-  Share,
-  StyleSheet,
-  Switch,
-  Text,
-  View,
-} from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Linking, Platform, Share, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import { Screen } from '../../../components/common/Screen';
+import { AnimatedPressable } from '../../../components/common/AnimatedPressable';
+import { ProfileCard } from '../../../components/settings/ProfileCard';
+import { ThemedHeader } from '../../../components/themed/ThemedHeader';
+import { ThemedIconButton } from '../../../components/themed/ThemedIconButton';
+import { ThemedListRow } from '../../../components/themed/ThemedListRow';
+import { ThemedScreen } from '../../../components/themed/ThemedScreen';
+import { ThemedSection } from '../../../components/themed/ThemedSection';
+import { ThemedSegmented } from '../../../components/themed/ThemedSegmented';
+import { ThemedStatusBar } from '../../../components/themed/ThemedStatusBar';
+import { ThemedSwitch } from '../../../components/themed/ThemedSwitch';
 import { useAuth } from '../../../context/AuthContext';
 import { syncSteps } from '../../../services/healthService';
 import { savePreferences } from '../../../services/preferencesService';
@@ -41,75 +45,53 @@ import {
   scheduleDailyReminder,
 } from '../../../services/reminderService';
 import { saveGoals } from '../../../services/firestoreService';
-import { AppRootStackParamList, WaterStackParamList } from '../../../navigation/types';
+import {
+  canSendNudges,
+  getNudgesEnabled,
+  setNudgesEnabled,
+} from '../../../services/nudgeService';
+import { AppRootStackParamList, TabParamList } from '../../../navigation/types';
 import { useHealthStore } from '../../../store/useHealthStore';
-import { theme } from '../../../theme';
+import { makeStyles } from '../../../theme/makeStyles';
+import { ThemeMode, useAppTheme } from '../../../theme/ThemeProvider';
+import { typeScale } from '../../../theme/tokens';
+import { appAlert } from '../../../utils/feedback';
 import { NumericPickerModal } from '../components/NumericPickerModal';
 
 type RootNav = NativeStackNavigationProp<AppRootStackParamList>;
-type WaterNav = NativeStackNavigationProp<WaterStackParamList>;
+// Settings lives in its own tab, so reach WaterSettings through the Water tab's stack.
+type WaterNav = BottomTabNavigationProp<TabParamList>;
 
-const TERMS_URL = 'https://wellsync.app/terms';
-const PRIVACY_URL = 'https://wellsync.app/privacy';
+const TERMS_URL = 'https://vitaltrack-b134e.web.app/terms';
+const PRIVACY_URL = 'https://vitaltrack-b134e.web.app/privacy';
 const APP_VERSION = '1.5.1106A';
 
 type PickerKey = 'stepGoal' | 'targetWeight' | null;
 
-// --- Small sub-components --------------------------------------------------
-
-type RowProps = {
-  Icon: React.ComponentType<{ size?: number; color?: string }>;
+const APPEARANCE_OPTIONS: {
+  value: ThemeMode;
   label: string;
-  subLabel?: string;
-  rightValue?: string;
-  rightValueAccent?: string;
-  rightTrailing?: React.ReactNode;
-  onPress?: () => void;
-  showChevron?: boolean;
-};
+  Icon: typeof Sun;
+}[] = [
+  { value: 'system', label: 'System', Icon: Smartphone },
+  { value: 'light', label: 'Light', Icon: Sun },
+  { value: 'dark', label: 'Dark', Icon: Moon },
+];
 
-function Row({
-  Icon,
-  label,
-  subLabel,
-  rightValue,
-  rightValueAccent,
-  rightTrailing,
-  onPress,
-  showChevron,
-}: RowProps) {
+// --- Small presentational pieces -------------------------------------------
+
+/** Accent value + caret used as the trailing control of picker rows. */
+function PickerValue({ value }: { value: string }) {
+  const { t } = useAppTheme();
+  const styles = useStyles();
   return (
-    <Pressable
-      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-      onPress={onPress}>
-      <View style={styles.rowLeft}>
-        <Icon size={18} color={theme.palette.textSoft} />
-        <View style={styles.rowCopy}>
-          <Text style={styles.rowLabel}>{label}</Text>
-          {subLabel ? <Text style={styles.rowSub}>{subLabel}</Text> : null}
-        </View>
-      </View>
-      <View style={styles.rowRight}>
-        {rightValue ? (
-          <Text
-            style={[
-              styles.rowValue,
-              rightValueAccent ? { color: rightValueAccent } : null,
-            ]}>
-            {rightValue}
-          </Text>
-        ) : null}
-        {rightTrailing}
-        {showChevron ? (
-          <Text style={styles.chevron}>›</Text>
-        ) : null}
-      </View>
-    </Pressable>
+    <View style={styles.pickerValue}>
+      <Text style={styles.pickerValueText} numberOfLines={1}>
+        {value}
+      </Text>
+      <ChevronDown color={t.primaryText} size={16} />
+    </View>
   );
-}
-
-function SectionHeader({ label }: { label: string }) {
-  return <Text style={styles.sectionHeader}>{label}</Text>;
 }
 
 // --- Main screen -----------------------------------------------------------
@@ -128,6 +110,37 @@ export function SettingsScreen() {
   const [syncLoading, setSyncLoading] = useState(false);
   const [picker, setPicker] = useState<PickerKey>(null);
   const [showTimePicker, setShowTimePicker] = useState(false);
+  // Fun nudges: device-local toggle (AsyncStorage), default on.
+  const [nudgesOn, setNudgesOn] = useState(true);
+  const [nudgesPermitted, setNudgesPermitted] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([getNudgesEnabled(), canSendNudges()])
+      .then(([enabled, permitted]) => {
+        if (!mounted) return;
+        setNudgesOn(enabled);
+        setNudgesPermitted(permitted);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleNudgesToggle = (value: boolean) => {
+    setNudgesOn(value);
+    setNudgesEnabled(value).catch(() => {});
+  };
+  // Appearance is device-local (AsyncStorage via ThemeProvider), never synced.
+  const { t, mode, scheme, setMode } = useAppTheme();
+  const styles = useStyles();
+  const appearanceSub =
+    mode === 'system'
+      ? `Following system · ${scheme === 'dark' ? 'Dark' : 'Light'}`
+      : mode === 'light'
+        ? 'Always Light'
+        : 'Always Dark';
 
   const lastSyncLabel = useMemo(() => {
     if (!lastCloudSyncAt) return 'Never';
@@ -136,10 +149,10 @@ export function SettingsScreen() {
 
   const reminderLabel = useMemo(() => {
     const [h, m] = preferences.reminderTime.split(':').map(Number);
-    const t = dayjs()
+    const time = dayjs()
       .hour(h || 0)
       .minute(m || 0);
-    return t.format('hh:mm A');
+    return time.format('hh:mm A');
   }, [preferences.reminderTime]);
 
   const handleSync = useCallback(async () => {
@@ -149,16 +162,20 @@ export function SettingsScreen() {
       const result = await syncSteps(user.uid);
       markCloudSync();
       if (!result.ok) {
-        Alert.alert(
+        appAlert(
           'Sync',
           result.reason === 'no_permission'
             ? 'Health Connect permission is not granted. Please enable it from system settings.'
             : 'Health Connect is not available on this device.',
+          undefined,
+          { variant: 'warning' },
         );
         return;
       }
       if (Platform.OS === 'android') {
-        Alert.alert('Synced', `${result.steps.toLocaleString()} steps synced.`);
+        appAlert('Synced', `${result.steps.toLocaleString()} steps synced.`, undefined, {
+          variant: 'success',
+        });
       }
     } finally {
       setSyncLoading(false);
@@ -223,16 +240,20 @@ export function SettingsScreen() {
     try {
       await Share.share({
         message:
-          'Track your steps, water, and daily health habits with WellSync. https://wellsync.app',
+          'Track your steps, water, and daily health habits with WellSync. https://vitaltrack-b134e.web.app',
       });
     } catch {
-      Alert.alert('Share App', 'Unable to open share dialog right now.');
+      appAlert('Share App', 'Unable to open share dialog right now.', undefined, {
+        variant: 'error',
+      });
     }
   };
 
   const openUrl = (url: string) => {
     Linking.openURL(url).catch(() =>
-      Alert.alert('Link', 'Could not open the link. Please try again later.'),
+      appAlert('Link', 'Could not open the link. Please try again later.', undefined, {
+        variant: 'error',
+      }),
     );
   };
 
@@ -240,171 +261,181 @@ export function SettingsScreen() {
 
   return (
     <>
-      <Screen>
-        <View style={styles.topRow}>
-          <Text style={styles.heading}>Settings</Text>
-          <Pressable
-            style={styles.headerButton}
-            onPress={() => navigation.navigate('HelpSupport')}>
-            <AlertTriangle color={theme.palette.text} size={18} />
-          </Pressable>
-        </View>
+      <ThemedStatusBar />
+      <ThemedScreen backdrop>
+        <ThemedHeader
+          overline="Preferences"
+          title="Settings"
+          index={0}
+          trailing={
+            <ThemedIconButton
+              Icon={AlertTriangle}
+              accessibilityLabel="Help and support"
+              onPress={() => navigation.navigate('HelpSupport')}
+            />
+          }
+        />
 
         {/* --- User account card --- */}
-        <View style={styles.card}>
-          <View style={styles.accountRow}>
-            <View style={styles.accountAvatar}>
-              <Text style={styles.accountAvatarText}>{avatarLetter}</Text>
-            </View>
-            <View style={styles.accountCopy}>
-              <Text style={styles.accountEmail} numberOfLines={1}>
-                {user?.email ?? user?.name ?? 'Not signed in'}
-              </Text>
-              <Text style={styles.accountMeta}>Last sync: {lastSyncLabel}</Text>
-            </View>
-            <Pressable
-              style={({ pressed }) => [
-                styles.syncBadge,
-                pressed && styles.syncBadgePressed,
-              ]}
-              onPress={handleSync}
-              disabled={syncLoading}>
-              {syncLoading ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
-              ) : (
-                <RefreshCw color="#FFFFFF" size={18} />
-              )}
-            </Pressable>
-          </View>
-        </View>
+        <ProfileCard
+          index={1}
+          avatarLetter={avatarLetter}
+          title={user?.email ?? user?.name ?? 'Not signed in'}
+          lastSyncLabel={lastSyncLabel}
+          syncLoading={syncLoading}
+          onSync={handleSync}
+        />
 
         {/* --- HOT section --- */}
-        <SectionHeader label="HOT" />
-        <View style={styles.card}>
-          <View style={styles.row}>
-            <View style={styles.rowLeft}>
-              <Flame size={18} color={theme.palette.textSoft} />
-              <View style={styles.rowCopy}>
-                <Text style={styles.rowLabel}>Streak counter</Text>
-                <Text style={styles.rowSub}>
-                  Display your streak days on "Today" page
-                </Text>
-              </View>
-            </View>
-            <Switch
-              value={preferences.showStreak}
-              onValueChange={handleStreakToggle}
-              trackColor={{ false: '#3A3F46', true: 'rgba(249, 65, 68, 0.4)' }}
-              thumbColor={preferences.showStreak ? theme.palette.primary : '#9CA3AF'}
-            />
-          </View>
-          <View style={styles.divider} />
-          <Row
+        <ThemedSection title="HOT" index={2}>
+          <ThemedListRow
+            Icon={Flame}
+            iconColor={t.accent}
+            label="Streak counter"
+            sublabel={'Display your streak days on "Today" page'}
+            trailing={
+              <ThemedSwitch
+                value={preferences.showStreak}
+                onValueChange={handleStreakToggle}
+                accessibilityLabel="Streak counter"
+              />
+            }
+          />
+          <ThemedListRow
             Icon={Grid}
+            iconColor={t.purple}
             label="Add Widget"
             showChevron
             onPress={() => navigation.navigate('AddWidget')}
           />
-          <View style={styles.divider} />
-          <Row
+          <ThemedListRow
             Icon={Footprints}
+            iconColor={t.rings.steps.colors[0]}
             label="Step Goal"
-            rightValue={`${stepGoal.toLocaleString()}`}
-            rightValueAccent={theme.palette.primary}
-            rightTrailing={<Text style={styles.caretRed}>▾</Text>}
+            accessibilityLabel={`Step goal, ${stepGoal.toLocaleString()}`}
+            trailing={<PickerValue value={`${stepGoal.toLocaleString()}`} />}
             onPress={() => setPicker('stepGoal')}
           />
-          <View style={styles.divider} />
-          <Row
+          <ThemedListRow
             Icon={Scale}
+            iconColor={t.weightGradient[0]}
             label="Target weight"
-            rightValue={`${preferences.targetWeight} kg`}
-            rightValueAccent={theme.palette.primary}
-            rightTrailing={<Text style={styles.caretRed}>▾</Text>}
+            accessibilityLabel={`Target weight, ${preferences.targetWeight} kg`}
+            trailing={<PickerValue value={`${preferences.targetWeight} kg`} />}
             onPress={() => setPicker('targetWeight')}
           />
-          <View style={styles.divider} />
-          <Row
+          <ThemedListRow
             Icon={Droplets}
+            iconColor={t.rings.water.colors[0]}
             label="Water Tracker Settings"
             showChevron
-            onPress={() => waterNavigation.navigate('WaterSettings')}
+            onPress={() => waterNavigation.navigate('WaterStack', { screen: 'WaterSettings' })}
           />
-          <View style={styles.divider} />
-          <Row
+          <ThemedListRow
             Icon={SlidersHorizontal}
+            iconColor={t.textSecondary}
             label="MORE"
-            subLabel="Weight, Step length"
+            sublabel="Weight, Step length"
             showChevron
             onPress={() => navigation.navigate('MoreSettings')}
           />
-        </View>
+        </ThemedSection>
+
+        {/* --- Appearance section --- */}
+        <ThemedSection title="Appearance" index={3} separators={false}>
+          <ThemedListRow
+            Icon={SunMoon}
+            iconColor={t.warning}
+            label="Theme"
+            sublabel={appearanceSub}
+          />
+          <View style={styles.appearanceControl}>
+            <ThemedSegmented
+              options={APPEARANCE_OPTIONS}
+              value={mode}
+              onChange={setMode}
+            />
+          </View>
+        </ThemedSection>
 
         {/* --- General section --- */}
-        <SectionHeader label="General" />
-        <View style={styles.card}>
-          <View style={styles.row}>
-            <View style={styles.rowLeft}>
-              <Bell size={18} color={theme.palette.textSoft} />
-              <View style={styles.rowCopy}>
-                <Text style={styles.rowLabel}>Reminder</Text>
-                <Text style={styles.rowSub}>Every day</Text>
+        <ThemedSection title="General" index={4}>
+          <ThemedListRow
+            Icon={Bell}
+            iconColor={t.cyan}
+            label="Reminder"
+            sublabel="Every day"
+            trailing={
+              <View style={styles.reminderTrailing}>
+                <AnimatedPressable
+                  onPress={() => setShowTimePicker(true)}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Reminder time, ${reminderLabel}`}
+                  style={styles.timePill}>
+                  <Text style={styles.timePillText}>{reminderLabel}</Text>
+                </AnimatedPressable>
+                <ThemedSwitch
+                  value={preferences.reminderEnabled}
+                  onValueChange={value => {
+                    handleReminderToggle(value).catch(() => {});
+                  }}
+                  accessibilityLabel="Daily reminder"
+                />
               </View>
-            </View>
-            <View style={styles.reminderRight}>
-              <Pressable
-                onPress={() => setShowTimePicker(true)}
-                style={({ pressed }) => pressed && { opacity: 0.7 }}>
-                <Text style={[styles.rowValue, { color: theme.palette.primary }]}>
-                  {reminderLabel}
-                </Text>
-              </Pressable>
-              <Switch
-                value={preferences.reminderEnabled}
-                onValueChange={value => {
-                  handleReminderToggle(value).catch(() => {});
-                }}
-                trackColor={{ false: '#3A3F46', true: 'rgba(249, 65, 68, 0.4)' }}
-                thumbColor={
-                  preferences.reminderEnabled ? theme.palette.primary : '#9CA3AF'
-                }
+            }
+          />
+          <ThemedListRow
+            Icon={Sparkles}
+            iconColor={t.purple}
+            label="Fun nudges"
+            sublabel={
+              nudgesPermitted
+                ? 'Playful reminders to sip & stroll · max 2/day'
+                : 'Turn on app notifications to get nudges'
+            }
+            trailing={
+              <ThemedSwitch
+                value={nudgesOn}
+                onValueChange={handleNudgesToggle}
+                accessibilityLabel="Fun nudges"
               />
-            </View>
-          </View>
-          <View style={styles.divider} />
-          <Row
+            }
+          />
+          <ThemedListRow
             Icon={Share2}
+            iconColor={t.success}
             label="Share with friends"
             showChevron
             onPress={() => {
               shareApp().catch(() => {});
             }}
           />
-          <View style={styles.divider} />
-          <Row
+          <ThemedListRow
             Icon={Info}
+            iconColor={t.rings.water.colors[0]}
             label="Terms of Use"
             showChevron
             onPress={() => openUrl(TERMS_URL)}
           />
-          <View style={styles.divider} />
-          <Row
+          <ThemedListRow
             Icon={Shield}
+            iconColor={t.rings.active.colors[0]}
             label="Privacy Policy"
             showChevron
             onPress={() => openUrl(PRIVACY_URL)}
           />
-          <View style={styles.divider} />
-          <Row
+          <ThemedListRow
             Icon={UserCog}
+            iconColor={t.primary}
             label="Manage account"
             showChevron
             onPress={() => navigation.navigate('ManageAccount')}
           />
-        </View>
+        </ThemedSection>
 
         <Text style={styles.version}>Version {APP_VERSION}</Text>
-      </Screen>
+      </ThemedScreen>
 
       <NumericPickerModal
         visible={picker === 'stepGoal'}
@@ -457,162 +488,48 @@ export function SettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  topRow: {
+const useStyles = makeStyles(t => ({
+  pickerValue: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 4,
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: t.primarySoft,
+    flexShrink: 1,
   },
-  heading: {
-    color: theme.palette.text,
-    fontSize: 28,
-    fontWeight: '800',
-  },
-  headerButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.palette.surfaceMuted,
-    borderWidth: 1,
-    borderColor: theme.palette.border,
-  },
-
-  card: {
-    backgroundColor: theme.palette.surfaceMuted,
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 4,
-    borderWidth: 1,
-    borderColor: theme.palette.border,
-  },
-
-  sectionHeader: {
-    color: theme.palette.textMuted,
-    fontSize: 13,
+  pickerValueText: {
+    ...typeScale.callout,
     fontWeight: '700',
-    letterSpacing: 0.6,
-    marginTop: 10,
-    marginBottom: 2,
-    paddingHorizontal: 2,
+    color: t.primaryText,
+    flexShrink: 1,
   },
-
-  accountRow: {
+  reminderTrailing: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    minHeight: 60,
+    gap: 8,
+  },
+  timePill: {
+    paddingHorizontal: 10,
     paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: t.primarySoft,
   },
-  accountAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  accountAvatarText: {
-    color: '#4285F4',
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  accountCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  accountEmail: {
-    color: theme.palette.text,
-    fontSize: 14,
+  timePillText: {
+    ...typeScale.footnote,
     fontWeight: '700',
+    color: t.primaryText,
   },
-  accountMeta: {
-    color: theme.palette.textMuted,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  syncBadge: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: theme.palette.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  syncBadgePressed: {
-    opacity: 0.85,
-  },
-
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 52,
-    paddingVertical: 6,
-    paddingHorizontal: 2,
-  },
-  rowPressed: {
-    opacity: 0.85,
-  },
-  rowLeft: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minWidth: 0,
-  },
-  rowCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  rowLabel: {
-    color: theme.palette.text,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  rowSub: {
-    color: theme.palette.textMuted,
-    fontSize: 11,
-    marginTop: 2,
-  },
-  rowRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  reminderRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  rowValue: {
-    color: theme.palette.text,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  caretRed: {
-    color: theme.palette.primary,
-    fontSize: 11,
-    marginLeft: 2,
-  },
-  chevron: {
-    color: theme.palette.textMuted,
-    fontSize: 20,
-    lineHeight: 20,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: theme.palette.border,
-    marginLeft: 30,
-    opacity: 0.6,
+  appearanceControl: {
+    paddingHorizontal: 16,
+    paddingBottom: 16,
   },
   version: {
+    ...typeScale.caption,
     textAlign: 'center',
-    color: theme.palette.textMuted,
-    fontSize: 11,
-    marginTop: 6,
+    color: t.textTertiary,
+    marginTop: 4,
     marginBottom: 4,
   },
-});
+}));

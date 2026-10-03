@@ -77,3 +77,6 @@ logcat*.txt
 !.yarn/releases
 !.yarn/sdks
 !.yarn/versions
+
+# Firebase Hosting deploy cache
+.firebase/

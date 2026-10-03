@@ -1,7 +1,7 @@
 import React, { PropsWithChildren } from 'react';
-import { StyleProp, StyleSheet, Text, TextStyle, View, ViewStyle } from 'react-native';
+import { StyleProp, Text, TextStyle, View, ViewStyle } from 'react-native';
 
-import { theme } from '../../theme';
+import { makeStyles } from '../../theme/makeStyles';
 
 type UiBubbleProps = PropsWithChildren<{
   text?: string;
@@ -17,6 +17,7 @@ export function UiBubble({
   textStyle,
   align = 'center',
 }: UiBubbleProps) {
+  const styles = useStyles();
   return (
     <View style={[styles.base, align === 'start' ? styles.alignStart : styles.alignCenter, style]}>
       {children ?? (text ? <Text style={[styles.text, textStyle]}>{text}</Text> : null)}
@@ -24,13 +25,13 @@ export function UiBubble({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(t => ({
   base: {
     minHeight: 44,
     borderRadius: 18,
     paddingVertical: 11,
     paddingHorizontal: 16,
-    backgroundColor: theme.palette.surfaceMuted,
+    backgroundColor: t.primarySoft,
     justifyContent: 'center',
   },
   alignCenter: {
@@ -40,9 +41,9 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   text: {
-    color: theme.palette.text,
+    color: t.text,
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '700',
   },
-});
+}));

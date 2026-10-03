@@ -1,0 +1,38 @@
+SHORT DESCRIPTION (max 80)
+Track daily steps and water intake, set goals and get gentle hydration reminders
+
+FULL DESCRIPTION (max 4000)
+WellSync is a simple, private health tracker that helps you build better daily habits. Count your steps automatically, log your water in seconds, and watch your progress grow day by day.
+
+STEP TRACKING
+• Automatic step counting using your phone's built-in sensor
+• Syncs with Health Connect for more complete step data
+• Keeps counting in the background, even when the app is closed
+• Set a daily step goal and see your progress at a glance
+• See estimated distance, calories burned and active minutes from your steps
+
+WATER TRACKING
+• Log water quickly with preset amounts or a custom amount
+• Set a daily hydration goal that suits you
+• See every drink you logged today with its time
+• Smart reminders to drink water during the hours you choose
+
+TRENDS AND REPORTS
+• Day, week, month and year charts for steps, distance, calories and active time
+• Spot patterns and see how consistent you are
+• Clear summaries that make progress easy to understand
+
+YOUR DATA, SAFE AND SYNCED
+• Sign in with email or Google
+• Your data is backed up to your account and restored on a new phone
+• Works offline and syncs when you are back online
+• No ads. We never sell your data.
+• Delete your account and all your data at any time from Settings
+
+WHY WELLSYNC
+Small daily habits make a big difference. Walking more and staying hydrated are two of the easiest ways to feel better. WellSync keeps both in one clean, simple app.
+
+Note: WellSync is a general wellness app and is not a medical device. It does not provide medical advice. Step counts are estimates and depend on your device.
+
+Privacy Policy: https://vitaltrack-b134e.web.app/privacy
+Support: wellsynctrack@gmail.com

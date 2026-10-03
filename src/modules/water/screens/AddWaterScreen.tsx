@@ -1,148 +1,178 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Droplets } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Animated, Text, View } from 'react-native';
 
-import { AnimatedCard } from '../../../components/common/AnimatedCard';
-import { AnimatedPressable } from '../../../components/common/AnimatedPressable';
+import { withAlpha } from '../../../components/activity/ringMath';
+import { useReduceMotion } from '../../../components/auth/useReduceMotion';
 import { GradientButton } from '../../../components/common/GradientButton';
 import { InputField } from '../../../components/common/InputField';
-import { Screen } from '../../../components/common/Screen';
+import { AnimatedNumber } from '../../../components/themed/AnimatedNumber';
+import { IconChip } from '../../../components/themed/IconChip';
+import { ThemedCard } from '../../../components/themed/ThemedCard';
+import { ThemedChip } from '../../../components/themed/ThemedChip';
+import { ThemedHeader } from '../../../components/themed/ThemedHeader';
+import { ThemedScreen } from '../../../components/themed/ThemedScreen';
+import { ThemedStatusBar } from '../../../components/themed/ThemedStatusBar';
+import { useEntrance } from '../../../components/themed/useEntrance';
 import { WaterStackParamList } from '../../../navigation/types';
 import { useHealthStore } from '../../../store/useHealthStore';
-import { theme } from '../../../theme';
+import { makeStyles } from '../../../theme/makeStyles';
+import { useAppTheme } from '../../../theme/ThemeProvider';
+import { radii, typeScale } from '../../../theme/tokens';
+import { formatNumber } from '../../../utils/format';
 
 type Props = NativeStackScreenProps<WaterStackParamList, 'AddWater'>;
 
 const PRESETS = [100, 150, 200, 250, 300, 350, 500, 750];
 
 export function AddWaterScreen({ navigation }: Props) {
+  const { t, isDark } = useAppTheme();
+  const styles = useStyles();
+  const reduceMotion = useReduceMotion();
+  const actionsEntrance = useEntrance(2, reduceMotion);
+
   const addWater = useHealthStore(state => state.addWater);
   const [amount, setAmount] = useState('250');
   const parsed = Number(amount);
   const isValid = useMemo(() => Number.isFinite(parsed) && parsed > 0 && parsed <= 5000, [parsed]);
 
+  const waterColors = t.rings.water.colors;
+  const waterColor = waterColors[0];
+
   return (
-    <Screen scrollable={false}>
-      {/* ── Header ── */}
-      <View style={styles.header}>
-        <Droplets size={24} color={theme.palette.blue} />
-        <Text style={styles.heading}>Add Water</Text>
-        <Text style={styles.subheading}>
-          Pick a preset or enter a custom amount below.
-        </Text>
-      </View>
-
-      {/* ── Preset Grid ── */}
-      <AnimatedCard delay={0} style={styles.card}>
-        <Text style={styles.sectionLabel}>QUICK SELECT</Text>
-        <View style={styles.presetGrid}>
-          {PRESETS.map(value => {
-            const selected = amount === String(value);
-            return (
-              <AnimatedPressable
-                key={value}
-                style={[styles.presetChip, selected && styles.presetChipActive]}
-                onPress={() => setAmount(String(value))}>
-                <Text style={[styles.presetText, selected && styles.presetTextActive]}>
-                  {value} ml
-                </Text>
-              </AnimatedPressable>
-            );
-          })}
-        </View>
-
-        {/* ── Custom Input ── */}
-        <Text style={[styles.sectionLabel, styles.customLabel]}>OR ENTER CUSTOM</Text>
-        <InputField
-          label="Amount (ml)"
-          value={amount}
-          onChangeText={setAmount}
-          keyboardType="numeric"
-          placeholder="250"
-          helperText="Enter between 1 and 5000 ml"
-          errorText={amount.length > 0 && !isValid ? 'Enter a valid amount (1–5000)' : undefined}
+    <>
+      <ThemedStatusBar />
+      <ThemedScreen scrollable={false} backdrop>
+        {/* ── Header ── */}
+        <ThemedHeader
+          overline="Hydration"
+          title="Add Water"
+          subtitle="Pick a preset or enter a custom amount below."
+          trailing={
+            <IconChip Icon={Droplets} variant="gradient" colors={waterColors} size={44} radius={14} />
+          }
+          index={0}
         />
-      </AnimatedCard>
 
-      {/* ── Actions ── */}
-      <View style={styles.actions}>
-        <GradientButton
-          title={`Save ${isValid ? `${parsed} ml` : ''}`}
-          disabled={!isValid}
-          onPress={() => {
-            addWater(parsed);
-            navigation.goBack();
-          }}
-        />
-        <GradientButton
-          title="Cancel"
-          variant="outline"
-          onPress={() => navigation.goBack()}
-        />
-      </View>
-    </Screen>
+        {/* ── Preset Grid + Custom Input ── */}
+        <ThemedCard index={1}>
+          <View
+            style={[
+              styles.preview,
+              {
+                backgroundColor: withAlpha(waterColor, isDark ? 0.12 : 0.07),
+                borderColor: withAlpha(waterColor, isDark ? 0.26 : 0.16),
+              },
+            ]}>
+            {isValid ? (
+              <AnimatedNumber
+                value={parsed}
+                format={formatNumber}
+                style={[styles.previewValue, { color: waterColor }]}
+                numberOfLines={1}
+              />
+            ) : (
+              <Text style={[styles.previewValue, styles.previewMuted]}>—</Text>
+            )}
+            <Text style={styles.previewUnit}>ml</Text>
+          </View>
+
+          <Text style={styles.sectionLabel}>QUICK SELECT</Text>
+          <View style={styles.presetGrid}>
+            {PRESETS.map(value => {
+              const selected = amount === String(value);
+              return (
+                <View key={value} style={styles.presetCell}>
+                  <ThemedChip
+                    label={`${value} ml`}
+                    selected={selected}
+                    color={waterColor}
+                    onPress={() => setAmount(String(value))}
+                    style={styles.presetChip}
+                  />
+                </View>
+              );
+            })}
+          </View>
+
+          {/* ── Custom Input ── */}
+          <Text style={styles.sectionLabel}>OR ENTER CUSTOM</Text>
+          <InputField
+            label="Amount (ml)"
+            value={amount}
+            onChangeText={setAmount}
+            keyboardType="numeric"
+            placeholder="250"
+            helperText="Enter between 1 and 5000 ml"
+            errorText={amount.length > 0 && !isValid ? 'Enter a valid amount (1–5000)' : undefined}
+          />
+        </ThemedCard>
+
+        {/* ── Actions ── */}
+        <Animated.View style={[styles.actions, actionsEntrance]}>
+          <GradientButton
+            title={`Save ${isValid ? `${parsed} ml` : ''}`}
+            disabled={!isValid}
+            onPress={() => {
+              addWater(parsed);
+              navigation.goBack();
+            }}
+          />
+          <GradientButton
+            title="Cancel"
+            variant="outline"
+            onPress={() => navigation.goBack()}
+          />
+        </Animated.View>
+      </ThemedScreen>
+    </>
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    gap: 8,
+const useStyles = makeStyles(t => ({
+  preview: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: radii.lg,
+    borderWidth: 1,
   },
-  heading: {
-    color: theme.palette.text,
-    fontSize: 28,
-    fontWeight: '800',
-    marginTop: 4,
+  previewValue: {
+    ...typeScale.largeTitle,
+    fontSize: 36,
+    lineHeight: 42,
   },
-  subheading: {
-    color: theme.palette.textMuted,
-    fontSize: 14,
-    lineHeight: 20,
+  previewMuted: {
+    color: t.textTertiary,
   },
-  card: {
-    gap: theme.spacing.md,
+  previewUnit: {
+    ...typeScale.headline,
+    color: t.textSecondary,
   },
   sectionLabel: {
-    color: theme.palette.textMuted,
-    fontSize: 10,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-  customLabel: {
-    marginTop: theme.spacing.xs,
+    ...typeScale.overline,
+    color: t.textSecondary,
+    marginBottom: -4,
   },
   presetGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: theme.spacing.sm,
+    gap: 8,
+  },
+  presetCell: {
+    flexBasis: '22%',
+    flexGrow: 1,
   },
   presetChip: {
-    minWidth: '22%',
-    flexGrow: 1,
-    alignItems: 'center',
-    paddingVertical: 14,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.palette.surfaceMuted,
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  presetChipActive: {
-    borderColor: theme.palette.blue,
-    backgroundColor: 'rgba(48, 128, 255, 0.12)',
-  },
-  presetText: {
-    color: theme.palette.textSoft,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  presetTextActive: {
-    color: theme.palette.blue,
+    minHeight: 44,
+    paddingHorizontal: 6,
   },
   actions: {
-    gap: theme.spacing.sm,
+    gap: 10,
     marginTop: 'auto',
-    paddingBottom: theme.spacing.md,
+    paddingBottom: 16,
   },
-});
+}));

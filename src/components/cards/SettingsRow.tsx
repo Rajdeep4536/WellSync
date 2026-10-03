@@ -2,7 +2,9 @@ import React from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 
-import { theme } from '../../theme';
+import { makeStyles } from '../../theme/makeStyles';
+import { useAppTheme } from '../../theme/ThemeProvider';
+import { typeScale } from '../../theme/tokens';
 
 type SettingsRowProps = {
   label: string;
@@ -12,6 +14,7 @@ type SettingsRowProps = {
   onSwitchChange?: (value: boolean) => void;
 };
 
+/** Legacy simple settings row (theme-aware). Prefer themed/ThemedListRow. */
 export function SettingsRow({
   label,
   value,
@@ -19,6 +22,8 @@ export function SettingsRow({
   switchValue,
   onSwitchChange,
 }: SettingsRowProps) {
+  const { t } = useAppTheme();
+  const styles = useStyles();
   return (
     <Pressable
       style={styles.row}
@@ -30,16 +35,13 @@ export function SettingsRow({
           <Switch
             value={switchValue}
             onValueChange={onSwitchChange}
-            trackColor={{
-              false: theme.palette.surfaceSoft,
-              true: theme.palette.primary,
-            }}
-            thumbColor={theme.palette.text}
+            trackColor={{ false: t.switchTrackOff, true: t.switchTrackOn }}
+            thumbColor={switchValue ? t.switchThumbOn : t.switchThumbOff}
           />
         ) : (
           <>
             {value ? <Text style={styles.value}>{value}</Text> : null}
-            <ChevronRight color={theme.palette.textMuted} size={16} />
+            <ChevronRight color={t.textTertiary} size={16} />
           </>
         )}
       </View>
@@ -47,26 +49,26 @@ export function SettingsRow({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(t => ({
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: theme.spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.palette.border,
+    paddingVertical: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: t.separator,
   },
   label: {
-    color: theme.palette.text,
-    fontSize: theme.typography.body,
+    ...typeScale.body,
+    color: t.text,
   },
   trailing: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing.xs,
+    gap: 8,
   },
   value: {
-    color: theme.palette.textMuted,
-    fontSize: theme.typography.caption,
+    ...typeScale.footnote,
+    color: t.textSecondary,
   },
-});
+}));

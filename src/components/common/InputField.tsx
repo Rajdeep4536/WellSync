@@ -1,36 +1,57 @@
-import React from 'react';
-import {
-  StyleSheet,
-  Text,
-  TextInput,
-  TextInputProps,
-  View,
-} from 'react-native';
+import React, { useState } from 'react';
+import { Text, TextInput, TextInputProps, View } from 'react-native';
 
-import { theme } from '../../theme';
+import { withAlpha } from '../activity/ringMath';
+import { makeStyles } from '../../theme/makeStyles';
+import { useAppTheme } from '../../theme/ThemeProvider';
+import { radii, typeScale } from '../../theme/tokens';
 
 type InputFieldProps = TextInputProps & {
   label: string;
   helperText?: string;
   errorText?: string;
   rightSlot?: React.ReactNode;
+  /** Optional icon / element before the input. */
+  leftSlot?: React.ReactNode;
 };
 
+/** Theme-aware labelled text input with focus ring, helper and error text. */
 export function InputField({
   label,
   helperText,
   errorText,
   rightSlot,
+  leftSlot,
   style,
+  onFocus,
+  onBlur,
   ...props
 }: InputFieldProps) {
+  const { t } = useAppTheme();
+  const styles = useStyles();
+  const [focused, setFocused] = useState(false);
   return (
     <View style={styles.wrapper}>
       <Text style={styles.label}>{label}</Text>
-      <View style={[styles.inputShell, errorText ? styles.inputShellError : undefined]}>
+      <View
+        style={[
+          styles.inputShell,
+          focused ? styles.inputShellFocused : undefined,
+          errorText ? styles.inputShellError : undefined,
+        ]}>
+        {leftSlot}
         <TextInput
           {...props}
-          placeholderTextColor={theme.palette.textMuted}
+          onFocus={e => {
+            setFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={e => {
+            setFocused(false);
+            onBlur?.(e);
+          }}
+          placeholderTextColor={t.textTertiary}
+          selectionColor={t.primary}
           style={[styles.input, style]}
         />
         {rightSlot}
@@ -41,41 +62,44 @@ export function InputField({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(t => ({
   wrapper: {
     gap: 8,
   },
   label: {
-    color: theme.palette.textMuted,
-    fontSize: 10,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+    ...typeScale.overline,
+    color: t.textSecondary,
   },
   inputShell: {
-    minHeight: 48,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.palette.surfaceMuted,
+    minHeight: 52,
+    borderRadius: radii.md,
+    backgroundColor: t.surface2,
     borderWidth: 1,
-    borderColor: theme.palette.border,
+    borderColor: t.border,
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
     paddingHorizontal: 14,
   },
+  inputShellFocused: {
+    borderColor: withAlpha(t.primary, 0.6),
+    backgroundColor: t.surface,
+  },
   inputShellError: {
-    borderColor: 'rgba(229,39,84,0.55)',
+    borderColor: withAlpha(t.primary, 0.75),
   },
   input: {
     flex: 1,
-    color: theme.palette.text,
-    fontSize: 14,
+    color: t.text,
+    fontSize: 15,
+    paddingVertical: 12,
   },
   helper: {
-    color: theme.palette.textMuted,
-    fontSize: 11,
+    ...typeScale.caption,
+    color: t.textTertiary,
   },
   error: {
-    color: '#F28B9A',
-    fontSize: 11,
+    ...typeScale.caption,
+    color: t.primaryText,
   },
-});
+}));

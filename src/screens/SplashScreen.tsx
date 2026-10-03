@@ -2,6 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 
+import { AuthStatusBar } from '../components/auth/AuthStatusBar';
+import { makeAuthStyles, useAuthTheme } from '../components/auth/authTheme';
+
 type SplashScreenProps = {
   ready: boolean;
   onFinish: () => void;
@@ -9,6 +12,8 @@ type SplashScreenProps = {
 
 export function SplashScreen({ ready, onFinish }: SplashScreenProps) {
   const [introDone, setIntroDone] = useState(false);
+  const a = useAuthTheme();
+  const styles = useStyles();
   const hasFinishedRef = useRef(false);
 
   const rootOpacity = useRef(new Animated.Value(1)).current;
@@ -70,7 +75,7 @@ export function SplashScreen({ ready, onFinish }: SplashScreenProps) {
   });
   const glowOpacity = timeline.interpolate({
     inputRange: [0, 0.25, 0.6, 1],
-    outputRange: [0.12, 0.28, 0.32, 0.2],
+    outputRange: [0.12, 0.28, 0.32, 0.2].map(v => v * a.splashGlowOpacity),
     extrapolate: 'clamp',
   });
   const glowScale = timeline.interpolate({
@@ -111,9 +116,10 @@ export function SplashScreen({ ready, onFinish }: SplashScreenProps) {
 
   return (
     <Animated.View style={[styles.root, { opacity: rootOpacity }]}>
+      <AuthStatusBar backgroundColor={a.isDark ? undefined : a.splashBg} />
       <Animated.View style={[styles.fill, { opacity: bgOpacity }]}>
         <LinearGradient
-          colors={['#050506', '#101114', '#1E1210']}
+          colors={[...a.splashGradient]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.fill}
@@ -121,32 +127,68 @@ export function SplashScreen({ ready, onFinish }: SplashScreenProps) {
       </Animated.View>
 
       <View style={styles.center}>
-        <Animated.View style={[styles.logoGlow, { opacity: glowOpacity, transform: [{ scale: glowScale }] }]} />
-        <Animated.View
-          style={[
-            styles.logoShell,
-            { transform: [{ scale: logoScale }, { translateY: logoTranslateY }] },
-          ]}>
-          <LinearGradient
-            colors={['#FF7A18', '#F94144']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.logoGradient}>
-            <View style={styles.logoCore}>
-              <Text style={styles.heart}>❤</Text>
-              <View style={styles.pulseRow}>
-                <View style={styles.pulseStart} />
-                <View style={styles.pulsePeak} />
-                <View style={styles.pulseEnd} />
+        {a.isDark ? (
+          // Dark: unchanged approved placement (centred on the whole column).
+          <Animated.View
+            style={[
+              styles.logoGlow,
+              { opacity: glowOpacity, transform: [{ scale: glowScale }] },
+            ]}
+          />
+        ) : null}
+        <View style={styles.logoStage}>
+          {a.isDark ? null : (
+            // Light: soft brand halo centred behind the logo.
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.logoHalo,
+                { opacity: glowOpacity, transform: [{ scale: glowScale }] },
+              ]}
+            />
+          )}
+          <Animated.View
+            style={[
+              styles.logoShell,
+              {
+                transform: [
+                  { scale: logoScale },
+                  { translateY: logoTranslateY },
+                ],
+              },
+            ]}
+          >
+            <LinearGradient
+              colors={['#FF7A18', '#F94144']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.logoGradient}
+            >
+              <View style={styles.logoCore}>
+                <Text style={styles.heart}>❤</Text>
+                <View style={styles.pulseRow}>
+                  <View style={styles.pulseStart} />
+                  <View style={styles.pulsePeak} />
+                  <View style={styles.pulseEnd} />
+                </View>
               </View>
-            </View>
-          </LinearGradient>
-        </Animated.View>
+            </LinearGradient>
+          </Animated.View>
+        </View>
 
         <Animated.View
-          style={[styles.copyWrap, { opacity: textOpacity, transform: [{ translateY: textTranslateY }] }]}>
+          style={[
+            styles.copyWrap,
+            {
+              opacity: textOpacity,
+              transform: [{ translateY: textTranslateY }],
+            },
+          ]}
+        >
           <Text style={styles.title}>WellSync</Text>
-          <Text style={styles.subtitle}>Sync your health. Simplify your life.</Text>
+          <Text style={styles.subtitle}>
+            Sync your health. Simplify your life.
+          </Text>
         </Animated.View>
 
         <Animated.View style={[styles.loaderTrack, { opacity: loaderOpacity }]}>
@@ -154,7 +196,10 @@ export function SplashScreen({ ready, onFinish }: SplashScreenProps) {
           <Animated.View
             style={[
               styles.loaderShimmer,
-              { opacity: shimmerOpacity, transform: [{ translateX: shimmerTranslateX }] },
+              {
+                opacity: shimmerOpacity,
+                transform: [{ translateX: shimmerTranslateX }],
+              },
             ]}
           />
         </Animated.View>
@@ -163,11 +208,11 @@ export function SplashScreen({ ready, onFinish }: SplashScreenProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeAuthStyles(a => ({
   root: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 30,
-    backgroundColor: '#050506',
+    backgroundColor: a.splashBg,
     elevation: 30,
   },
   fill: {
@@ -192,11 +237,23 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 2,
   },
+  logoStage: {
+    // Carries the shell's original bottom margin so dark layout is unchanged.
+    marginBottom: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  logoHalo: {
+    position: 'absolute',
+    width: 156,
+    height: 156,
+    borderRadius: 78,
+    backgroundColor: '#F94144',
+  },
   logoShell: {
     width: 122,
     height: 122,
     borderRadius: 61,
-    marginBottom: 28,
     overflow: 'hidden',
   },
   logoGradient: {
@@ -207,7 +264,7 @@ const styles = StyleSheet.create({
   logoCore: {
     flex: 1,
     borderRadius: 59,
-    backgroundColor: '#0D0E11',
+    backgroundColor: a.splashLogoCore,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
@@ -247,14 +304,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: {
-    color: '#FFFFFF',
+    color: a.splashTitle,
     fontSize: 40,
     lineHeight: 44,
     fontWeight: '800',
     letterSpacing: 0.8,
   },
   subtitle: {
-    color: '#B3B7C0',
+    color: a.splashSubtitle,
     fontSize: 14,
     lineHeight: 20,
     letterSpacing: 0.2,
@@ -264,7 +321,7 @@ const styles = StyleSheet.create({
     width: 150,
     height: 4,
     borderRadius: 999,
-    backgroundColor: '#2A2D35',
+    backgroundColor: a.splashTrack,
     marginTop: 30,
     overflow: 'hidden',
   },
@@ -283,4 +340,4 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF55',
     borderRadius: 999,
   },
-});
+}));

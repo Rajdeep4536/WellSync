@@ -1,26 +1,26 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { ChevronLeft, LockKeyhole } from 'lucide-react-native';
+import { CircleAlert, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  ToastAndroid,
-  View,
-} from 'react-native';
+import { Text, View } from 'react-native';
 
-import { Screen } from '../../../components/common/Screen';
+import { GradientButton } from '../../../components/common/GradientButton';
+import { InputField } from '../../../components/common/InputField';
+import { ThemedCard } from '../../../components/themed/ThemedCard';
+import { ThemedHeader } from '../../../components/themed/ThemedHeader';
+import { ThemedScreen } from '../../../components/themed/ThemedScreen';
+import { ThemedStatusBar } from '../../../components/themed/ThemedStatusBar';
 import { changePassword } from '../../../services/authService';
 import { AppRootStackParamList } from '../../../navigation/types';
-import { theme } from '../../../theme';
+import { makeStyles } from '../../../theme/makeStyles';
+import { useAppTheme } from '../../../theme/ThemeProvider';
+import { typeScale } from '../../../theme/tokens';
+import { appAlert, appToast } from '../../../utils/feedback';
 
 type Props = NativeStackScreenProps<AppRootStackParamList, 'ChangePassword'>;
 
 export function ChangePasswordScreen({ navigation }: Props) {
+  const { t } = useAppTheme();
+  const styles = useStyles();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -42,166 +42,135 @@ export function ChangePasswordScreen({ navigation }: Props) {
     return null;
   }, [confirmPassword, currentPassword, newPassword]);
 
-  const showMessage = (title: string, message: string) => {
-    if (Platform.OS === 'android') {
-      ToastAndroid.show(message, ToastAndroid.SHORT);
-      return;
-    }
-    Alert.alert(title, message);
-  };
+  // Presentation only: nothing typed yet.
+  const pristine = !currentPassword && !newPassword && !confirmPassword;
 
   const handleSubmit = async () => {
     if (saving) {
       return;
     }
     if (validationError) {
-      Alert.alert('Validation error', validationError);
+      appAlert('Validation error', validationError, undefined, { variant: 'warning' });
       return;
     }
     setSaving(true);
     try {
       await changePassword(currentPassword, newPassword);
-      showMessage('Success', 'Password updated successfully.');
+      appToast('Password updated successfully.', { variant: 'success' });
       navigation.goBack();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to change password.';
-      Alert.alert('Change password failed', message);
+      appAlert('Change password failed', message, undefined, { variant: 'error' });
     } finally {
       setSaving(false);
     }
   };
 
+  const lockIcon = <LockKeyhole size={18} color={t.textTertiary} />;
+
   return (
-    <Screen>
-      <View style={styles.header}>
-        <Pressable style={styles.backButton} onPress={() => navigation.goBack()}>
-          <ChevronLeft color={theme.palette.text} size={22} />
-        </Pressable>
-        <Text style={styles.heading}>Change Password</Text>
-      </View>
-
-      <View style={styles.card}>
-        <View style={styles.row}>
-          <LockKeyhole size={16} color={theme.palette.textMuted} />
-          <Text style={styles.label}>Current password</Text>
-        </View>
-        <TextInput
-          secureTextEntry
-          value={currentPassword}
-          onChangeText={setCurrentPassword}
-          style={styles.input}
-          placeholder="Enter current password"
-          placeholderTextColor={theme.palette.textMuted}
+    <>
+      <ThemedStatusBar />
+      <ThemedScreen backdrop>
+        <ThemedHeader
+          title="Change Password"
+          subtitle="Use at least 6 characters, different from your current one."
+          onBack={() => navigation.goBack()}
         />
 
-        <View style={styles.row}>
-          <LockKeyhole size={16} color={theme.palette.textMuted} />
-          <Text style={styles.label}>New password</Text>
-        </View>
-        <TextInput
-          secureTextEntry
-          value={newPassword}
-          onChangeText={setNewPassword}
-          style={styles.input}
-          placeholder="Enter new password"
-          placeholderTextColor={theme.palette.textMuted}
-        />
+        <ThemedCard index={1}>
+          <View style={styles.sectionHead}>
+            <Text style={styles.sectionLabel}>Current</Text>
+          </View>
+          <InputField
+            label="Current password"
+            secureTextEntry
+            value={currentPassword}
+            onChangeText={setCurrentPassword}
+            placeholder="Enter current password"
+            leftSlot={lockIcon}
+          />
+        </ThemedCard>
 
-        <View style={styles.row}>
-          <LockKeyhole size={16} color={theme.palette.textMuted} />
-          <Text style={styles.label}>Confirm password</Text>
-        </View>
-        <TextInput
-          secureTextEntry
-          value={confirmPassword}
-          onChangeText={setConfirmPassword}
-          style={styles.input}
-          placeholder="Confirm new password"
-          placeholderTextColor={theme.palette.textMuted}
-        />
+        <ThemedCard index={2}>
+          <View style={styles.sectionHead}>
+            <Text style={styles.sectionLabel}>New</Text>
+            <KeyRound size={16} color={t.textTertiary} />
+          </View>
+          <InputField
+            label="New password"
+            secureTextEntry
+            value={newPassword}
+            onChangeText={setNewPassword}
+            placeholder="Enter new password"
+            leftSlot={lockIcon}
+          />
+          <InputField
+            label="Confirm password"
+            secureTextEntry
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+            placeholder="Confirm new password"
+            leftSlot={lockIcon}
+          />
 
-        {validationError ? <Text style={styles.error}>{validationError}</Text> : null}
-
-        <Pressable
-          disabled={saving}
-          style={({ pressed }) => [styles.saveButton, (pressed || saving) && styles.saveButtonPressed]}
-          onPress={handleSubmit}>
-          {saving ? (
-            <ActivityIndicator color="#FFFFFF" size="small" />
+          {validationError ? (
+            <View style={styles.errorRow}>
+              {/* Untouched form: same message, shown as a neutral hint. */}
+              <CircleAlert size={15} color={pristine ? t.textTertiary : t.primaryText} />
+              <Text style={[styles.error, pristine && styles.hint]}>{validationError}</Text>
+            </View>
           ) : (
-            <Text style={styles.saveButtonText}>Update Password</Text>
+            <View style={styles.okRow}>
+              <ShieldCheck size={15} color={t.success} />
+              <Text style={styles.ok}>Looks good. Ready to update.</Text>
+            </View>
           )}
-        </Pressable>
-      </View>
-    </Screen>
+        </ThemedCard>
+
+        <GradientButton
+          title="Update Password"
+          disabled={saving}
+          loading={saving}
+          onPress={handleSubmit}
+          accessibilityLabel="Update password"
+        />
+      </ThemedScreen>
+    </>
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
+const useStyles = makeStyles(t => ({
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sectionLabel: {
+    ...typeScale.headline,
+    color: t.text,
+  },
+  errorRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  backButton: {
-    width: 34,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heading: {
-    color: theme.palette.text,
-    fontSize: 28,
-    fontWeight: '800',
-  },
-  card: {
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: theme.palette.border,
-    backgroundColor: theme.palette.surface,
-    padding: 16,
-    gap: 10,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 4,
-  },
-  label: {
-    color: theme.palette.textSoft,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  input: {
-    minHeight: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: theme.palette.border,
-    backgroundColor: theme.palette.surfaceMuted,
-    color: theme.palette.text,
-    paddingHorizontal: 12,
-    fontSize: 14,
   },
   error: {
-    color: '#F28B9A',
-    fontSize: 12,
-    marginTop: 2,
+    ...typeScale.footnote,
+    color: t.primaryText,
+    flex: 1,
   },
-  saveButton: {
-    minHeight: 44,
-    borderRadius: 12,
-    backgroundColor: theme.palette.primary,
+  hint: {
+    color: t.textSecondary,
+  },
+  okRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 6,
+    gap: 8,
   },
-  saveButtonPressed: {
-    opacity: 0.9,
+  ok: {
+    ...typeScale.footnote,
+    color: t.success,
+    flex: 1,
   },
-  saveButtonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '800',
-  },
-});
+}));

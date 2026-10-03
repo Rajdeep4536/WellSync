@@ -3,6 +3,7 @@
  *   - targetWeight    (displayed on Home Weight card)
  *   - showStreak      (hides / shows the Streak card on Home)
  *   - reminderEnabled + reminderTime (daily reminder notification)
+ *   - stepLengthM     (metres; steps -> distance on Home / Trends / Reports)
  *
  * Firestore path: users/{uid}/preferences/main
  *
@@ -14,6 +15,7 @@ import firestore, { FirebaseFirestoreTypes } from '@react-native-firebase/firest
 
 import type { AppPreferences } from '../store/types';
 import { DEFAULT_PREFERENCES } from '../store/types';
+import { clampStepLength } from '../utils/health';
 
 type StoredPreferences = Partial<AppPreferences> & {
   updatedAt?: FirebaseFirestoreTypes.FieldValue | string;
@@ -34,7 +36,7 @@ const normalizeTime = (value: unknown, fallback: string): string => {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 };
 
-const normalize = (input?: Partial<AppPreferences> | null): AppPreferences => ({
+export const normalizePreferences = (input?: Partial<AppPreferences> | null): AppPreferences => ({
   targetWeight:
     typeof input?.targetWeight === 'number' && Number.isFinite(input.targetWeight)
       ? Math.max(30, Math.min(250, Math.round(input.targetWeight * 10) / 10))
@@ -48,6 +50,7 @@ const normalize = (input?: Partial<AppPreferences> | null): AppPreferences => ({
       ? input.reminderEnabled
       : DEFAULT_PREFERENCES.reminderEnabled,
   reminderTime: normalizeTime(input?.reminderTime, DEFAULT_PREFERENCES.reminderTime),
+  stepLengthM: clampStepLength(input?.stepLengthM),
 });
 
 export const loadPreferences = async (
@@ -58,7 +61,7 @@ export const loadPreferences = async (
     const snapshot = await prefsRef(userId).get();
     if (!snapshot.exists()) return null;
     const data = snapshot.data() as StoredPreferences | undefined;
-    return normalize(data);
+    return normalizePreferences(data);
   } catch {
     // permission-denied / offline — caller falls back to local store.
     return null;
@@ -70,7 +73,7 @@ export const savePreferences = async (
   patch: Partial<AppPreferences>,
 ): Promise<void> => {
   if (!userId) return;
-  const clean = normalize(patch);
+  const clean = normalizePreferences(patch);
   // Only write the fields that were actually provided, so partial updates stay
   // partial server-side (merge: true handles the rest).
   const payload: Record<string, unknown> = {
@@ -80,6 +83,7 @@ export const savePreferences = async (
   if (patch.showStreak !== undefined) payload.showStreak = clean.showStreak;
   if (patch.reminderEnabled !== undefined) payload.reminderEnabled = clean.reminderEnabled;
   if (patch.reminderTime !== undefined) payload.reminderTime = clean.reminderTime;
+  if (patch.stepLengthM !== undefined) payload.stepLengthM = clean.stepLengthM;
 
   try {
     await prefsRef(userId).set(payload, { merge: true });

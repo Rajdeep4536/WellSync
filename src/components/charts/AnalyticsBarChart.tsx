@@ -1,7 +1,8 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
-import { theme } from '../../theme';
+import { makeStyles } from '../../theme/makeStyles';
+import { radii } from '../../theme/tokens';
 
 type AnalyticsBarChartProps = {
   data: number[];
@@ -20,6 +21,7 @@ export function AnalyticsBarChart({
   unit,
   onSelect,
 }: AnalyticsBarChartProps) {
+  const styles = useStyles();
   const max = Math.max(...data, goal, 1);
   const goalPercent = Math.min(100, (goal / max) * 100);
   const selectedValue = data[selectedIndex] ?? 0;
@@ -68,24 +70,24 @@ export function AnalyticsBarChart({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(t => ({
   container: {
-    gap: theme.spacing.sm,
+    gap: 12,
   },
   tooltip: {
     alignSelf: 'flex-start',
-    backgroundColor: theme.palette.surfaceSoft,
-    borderRadius: theme.radius.md,
-    paddingHorizontal: theme.spacing.sm,
-    paddingVertical: theme.spacing.xs,
+    backgroundColor: t.surface3,
+    borderRadius: radii.md,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   tooltipValue: {
-    color: theme.palette.text,
+    color: t.text,
     fontWeight: '700',
   },
   tooltipLabel: {
-    color: theme.palette.textMuted,
-    fontSize: theme.typography.micro,
+    color: t.textTertiary,
+    fontSize: 10,
   },
   chartArea: {
     height: 220,
@@ -100,7 +102,7 @@ const styles = StyleSheet.create({
     right: 0,
     borderTopWidth: 1,
     borderStyle: 'dashed',
-    borderColor: theme.palette.warning,
+    borderColor: t.warning,
   },
   barColumn: {
     flex: 1,
@@ -111,30 +113,30 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     justifyContent: 'flex-end',
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.palette.surfaceMuted,
+    borderRadius: radii.md,
+    backgroundColor: t.surface2,
     padding: 4,
   },
   bar: {
     width: '100%',
-    borderRadius: theme.radius.sm,
+    borderRadius: radii.sm,
   },
   barDefault: {
-    backgroundColor: theme.palette.blue,
+    backgroundColor: t.rings.water.colors[0],
   },
   barSelected: {
-    backgroundColor: theme.palette.primary,
+    backgroundColor: t.primary,
   },
   barLabel: {
-    color: theme.palette.textMuted,
-    fontSize: theme.typography.micro,
+    color: t.textTertiary,
+    fontSize: 10,
   },
   barLabelSelected: {
-    color: theme.palette.text,
+    color: t.text,
     fontWeight: '700',
   },
   goalCaption: {
-    color: theme.palette.textMuted,
-    fontSize: theme.typography.micro,
+    color: t.textTertiary,
+    fontSize: 10,
   },
-});
+}));

@@ -1,11 +1,19 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { ChevronLeft, CircleHelp, Mail } from 'lucide-react-native';
+import { CircleHelp, LifeBuoy, Mail } from 'lucide-react-native';
 import React from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Screen } from '../../../components/common/Screen';
+import { GradientButton } from '../../../components/common/GradientButton';
+import { IconChip } from '../../../components/themed/IconChip';
+import { ThemedCard } from '../../../components/themed/ThemedCard';
+import { ThemedHeader } from '../../../components/themed/ThemedHeader';
+import { ThemedScreen } from '../../../components/themed/ThemedScreen';
+import { ThemedStatusBar } from '../../../components/themed/ThemedStatusBar';
 import { AppRootStackParamList } from '../../../navigation/types';
-import { theme } from '../../../theme';
+import { makeStyles } from '../../../theme/makeStyles';
+import { useAppTheme } from '../../../theme/ThemeProvider';
+import { typeScale } from '../../../theme/tokens';
+import { appAlert } from '../../../utils/feedback';
 
 type Props = NativeStackScreenProps<AppRootStackParamList, 'HelpSupport'>;
 
@@ -33,126 +41,137 @@ const FAQS = [
 ];
 
 export function HelpSupportScreen({ navigation }: Props) {
+  const { t } = useAppTheme();
+  const styles = useStyles();
+
   const openContactSupport = async () => {
-    const mailto = 'mailto:support-dummy@wellsync.app?subject=WellSync%20Support';
+    const mailto = 'mailto:wellsynctrack@gmail.com?subject=WellSync%20Support';
     try {
       const canOpen = await Linking.canOpenURL(mailto);
       if (!canOpen) {
-        Alert.alert('Contact Support', 'No email app is available on this device.');
+        appAlert('Contact Support', 'No email app is available on this device.', undefined, {
+          variant: 'info',
+        });
         return;
       }
       await Linking.openURL(mailto);
     } catch {
-      Alert.alert('Contact Support', 'Unable to open email app right now.');
+      appAlert('Contact Support', 'Unable to open email app right now.', undefined, {
+        variant: 'error',
+      });
     }
   };
 
   return (
-    <Screen>
-      <View style={styles.header}>
-        <Pressable style={styles.backButton} onPress={() => navigation.goBack()}>
-          <ChevronLeft color={theme.palette.text} size={22} />
-        </Pressable>
-        <Text style={styles.heading}>Help & Support</Text>
-      </View>
+    <>
+      <ThemedStatusBar />
+      <ThemedScreen backdrop>
+        <ThemedHeader title="Help & Support" onBack={() => navigation.goBack()} />
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>FAQ</Text>
-          {FAQS.map(item => (
-            <View key={item.question} style={styles.faqItem}>
-              <View style={styles.questionRow}>
-                <CircleHelp size={15} color="#818CF8" />
-                <Text style={styles.question}>{item.question}</Text>
+        <ScrollView contentContainerStyle={styles.content}>
+          <ThemedCard index={1} variant="hero">
+            <View style={styles.heroRow}>
+              <IconChip Icon={LifeBuoy} variant="gradient" size={48} radius={16} />
+              <View style={styles.heroCopy}>
+                <Text style={styles.heroTitle}>How can we help?</Text>
+                <Text style={styles.heroSubtitle}>
+                  Quick answers to common questions, or reach our team directly.
+                </Text>
               </View>
-              <Text style={styles.answer}>{item.answer}</Text>
             </View>
-          ))}
-        </View>
-      </ScrollView>
+          </ThemedCard>
 
-      <Pressable style={({ pressed }) => [styles.contactButton, pressed && styles.contactButtonPressed]} onPress={() => {
-        openContactSupport().catch(() => {});
-      }}>
-        <Mail size={16} color="#FFFFFF" />
-        <Text style={styles.contactButtonText}>Contact Support</Text>
-      </Pressable>
-    </Screen>
+          <Text style={styles.sectionTitle}>FAQ</Text>
+          <ThemedCard index={2} style={styles.faqCard}>
+            {FAQS.map((item, i) => (
+              <View key={item.question}>
+                {i > 0 ? <View style={styles.separator} /> : null}
+                <View style={styles.faqItem}>
+                  <View style={styles.questionRow}>
+                    <IconChip Icon={CircleHelp} color={t.purple} size={28} radius={9} />
+                    <Text style={styles.question}>{item.question}</Text>
+                  </View>
+                  <Text style={styles.answer}>{item.answer}</Text>
+                </View>
+              </View>
+            ))}
+          </ThemedCard>
+        </ScrollView>
+
+        <GradientButton
+          title="Contact Support"
+          leftSlot={<Mail size={18} color={t.onAccent} />}
+          onPress={() => {
+            openContactSupport().catch(() => {});
+          }}
+        />
+      </ThemedScreen>
+    </>
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  backButton: {
-    width: 34,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heading: {
-    color: theme.palette.text,
-    fontSize: 28,
-    fontWeight: '800',
-  },
+const useStyles = makeStyles(t => ({
   content: {
     paddingBottom: 8,
+    gap: 14,
   },
-  card: {
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: theme.palette.border,
-    backgroundColor: theme.palette.surface,
-    padding: 16,
-    gap: 12,
+  heroRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  heroCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  heroTitle: {
+    ...typeScale.title2,
+    color: t.text,
+  },
+  heroSubtitle: {
+    ...typeScale.footnote,
+    fontWeight: '400',
+    color: t.textSecondary,
+    lineHeight: 19,
   },
   sectionTitle: {
-    color: theme.palette.textMuted,
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+    ...typeScale.overline,
+    color: t.textSecondary,
+    paddingHorizontal: 4,
+    marginTop: 4,
+    marginBottom: -6,
+  },
+  faqCard: {
+    padding: 0,
+    gap: 0,
+    overflow: 'hidden',
+  },
+  separator: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: t.separator,
+    marginLeft: 58,
   },
   faqItem: {
-    borderRadius: 14,
-    backgroundColor: theme.palette.surfaceMuted,
-    padding: 12,
-    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 6,
   },
   questionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 14,
   },
   question: {
+    ...typeScale.body,
+    fontWeight: '600',
+    color: t.text,
     flex: 1,
-    color: theme.palette.text,
-    fontSize: 14,
-    fontWeight: '700',
   },
   answer: {
-    color: theme.palette.textMuted,
-    fontSize: 13,
+    ...typeScale.footnote,
+    fontWeight: '400',
     lineHeight: 20,
+    color: t.textSecondary,
+    marginLeft: 42,
   },
-  contactButton: {
-    minHeight: 46,
-    borderRadius: 14,
-    backgroundColor: theme.palette.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 8,
-  },
-  contactButtonPressed: {
-    opacity: 0.9,
-  },
-  contactButtonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '800',
-  },
-});
+}));

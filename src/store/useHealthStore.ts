@@ -9,6 +9,7 @@ import {
   CombinedDailyHistory,
   DailyLog,
   DEFAULT_PREFERENCES,
+  withPreferenceDefaults,
   HealthState,
   WaterEntry,
 } from './types';
@@ -291,6 +292,17 @@ export const useHealthStore = create<HealthState>()(
       version: 2,
       storage: createJSONStorage(() => AsyncStorage),
       migrate: persistedState => persistedState as HealthState,
+      // Default persist merge is shallow, so an older persisted `preferences`
+      // object (missing newer fields like stepLengthM) would replace the
+      // defaults wholesale. Deep-merge preferences over the defaults instead.
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState ?? {}) as Partial<HealthState>;
+        return {
+          ...currentState,
+          ...persisted,
+          preferences: withPreferenceDefaults(persisted.preferences),
+        };
+      },
     },
   ),
 );

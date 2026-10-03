@@ -4,8 +4,10 @@ import { LogBox, StatusBar, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { FeedbackHosts } from './src/components/feedback';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { useDailyReset } from './src/hooks/useDailyReset';
+import { useFunNudges } from './src/hooks/useFunNudges';
 import { useHealthSync } from './src/hooks/useHealthSync';
 import { useSteps } from './src/hooks/useSteps';
 import { AppNavigator } from './src/navigation/AppNavigator';
@@ -19,15 +21,19 @@ import {
   OnboardingScreen,
 } from './src/screens/onboarding/OnboardingScreen';
 import { SplashScreen } from './src/screens/SplashScreen';
+import { markIntroDone } from './src/theme/introGate';
 import { palette } from './src/theme/palette';
+import { ThemeProvider, useAppTheme } from './src/theme/ThemeProvider';
 
 function AppShell(): React.JSX.Element {
   const { isAuthReady, user, requiresEmailVerification } = useAuth();
   const [hasSeenOnboarding, setHasSeenOnboarding] = useState<boolean | null>(null);
   const [hasCompletedSplash, setHasCompletedSplash] = useState(false);
+  const { hydrated: themeHydrated } = useAppTheme();
   useSteps(!!user && !requiresEmailVerification);
   useDailyReset();
   useHealthSync();
+  useFunNudges();
 
   useEffect(() => {
     const restoreSchedule =
@@ -68,7 +74,7 @@ function AppShell(): React.JSX.Element {
     };
   }, []);
 
-  const isBootstrapping = !isAuthReady || hasSeenOnboarding == null;
+  const isBootstrapping = !isAuthReady || hasSeenOnboarding == null || !themeHydrated;
   const appReadyForRouting = !isBootstrapping;
 
   return (
@@ -89,7 +95,10 @@ function AppShell(): React.JSX.Element {
       )}
 
       {!hasCompletedSplash ? (
-        <SplashScreen ready={appReadyForRouting} onFinish={() => setHasCompletedSplash(true)} />
+        <SplashScreen ready={appReadyForRouting} onFinish={() => {
+            markIntroDone();
+            setHasCompletedSplash(true);
+          }} />
       ) : null}
     </View>
   );
@@ -104,9 +113,13 @@ function App(): React.JSX.Element {
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
-        <AuthProvider>
-          <AppShell />
-        </AuthProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <AppShell />
+          </AuthProvider>
+          {/* Themed appAlert/appToast hosts: above Auth, main app and Splash. */}
+          <FeedbackHosts />
+        </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

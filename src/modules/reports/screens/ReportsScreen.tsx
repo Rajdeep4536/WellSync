@@ -1,26 +1,100 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import dayjs from 'dayjs';
-import { ChevronLeft } from 'lucide-react-native';
+import {
+  CalendarDays,
+  Flame,
+  Footprints,
+  Route,
+  Sigma,
+  Target,
+  Timer,
+  Trophy,
+} from 'lucide-react-native';
+import type { LucideIcon } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 
-import { AnimatedCard } from '../../../components/common/AnimatedCard';
-import { Screen } from '../../../components/common/Screen';
-import { SegmentedControl } from '../../../components/common/SegmentedControl';
 import { SimpleBarChart } from '../../../components/charts/SimpleBarChart';
+import { AnimatedNumber } from '../../../components/themed/AnimatedNumber';
+import { IconChip } from '../../../components/themed/IconChip';
+import { StatTile } from '../../../components/themed/StatTile';
+import { ThemedCard } from '../../../components/themed/ThemedCard';
+import { ThemedChip } from '../../../components/themed/ThemedChip';
+import { ThemedHeader } from '../../../components/themed/ThemedHeader';
+import { ThemedScreen } from '../../../components/themed/ThemedScreen';
+import { ThemedSegmented } from '../../../components/themed/ThemedSegmented';
+import { ThemedStatusBar } from '../../../components/themed/ThemedStatusBar';
 import { AppRootStackParamList } from '../../../navigation/types';
+import { useStepLength } from '../../../services/healthSelectors';
 import { useHealthStore } from '../../../store/useHealthStore';
-import { theme } from '../../../theme';
+import { makeStyles } from '../../../theme/makeStyles';
+import { useAppTheme } from '../../../theme/ThemeProvider';
+import { ThemeTokens, TintKey, radii, typeScale } from '../../../theme/tokens';
+import { getDistanceFromSteps } from '../../../utils/health';
 
 type Props = NativeStackScreenProps<AppRootStackParamList, 'Reports'>;
 type Metric = 'steps' | 'calories' | 'distance' | 'time';
 type Range = 'Day' | 'Week' | 'Month' | 'Year';
 
+const RANGE_OPTIONS: { value: Range; label: string }[] = [
+  { value: 'Day', label: 'Day' },
+  { value: 'Week', label: 'Week' },
+  { value: 'Month', label: 'Month' },
+  { value: 'Year', label: 'Year' },
+];
+
+const METRIC_OPTIONS: { key: Metric; label: string; Icon: LucideIcon }[] = [
+  { key: 'steps', label: 'Steps', Icon: Footprints },
+  { key: 'calories', label: 'Calories', Icon: Flame },
+  { key: 'distance', label: 'Distance', Icon: Route },
+  { key: 'time', label: 'Active', Icon: Timer },
+];
+
+// Presentation only: unit + accent + tint per metric.
+const METRIC_UNIT: Record<Metric, string> = {
+  steps: 'steps',
+  calories: 'kcal',
+  distance: 'km',
+  time: 'min',
+};
+
+const METRIC_TINT: Record<Metric, TintKey> = {
+  steps: 'steps',
+  calories: 'calories',
+  distance: 'water',
+  time: 'active',
+};
+
+const RANGE_CAPTION: Record<Range, string> = {
+  Day: 'Today',
+  Week: 'Last 7 days',
+  Month: 'Last 30 days',
+  Year: 'Last 12 months',
+};
+
+function metricColor(t: ThemeTokens, metric: Metric): string {
+  switch (metric) {
+    case 'calories':
+      return t.accent;
+    case 'distance':
+      return t.rings.water.colors[0];
+    case 'time':
+      return t.rings.active.colors[0];
+    default:
+      return t.rings.steps.colors[0];
+  }
+}
+
+const formatInt = (n: number) => Math.round(n).toLocaleString();
+
 export function ReportsScreen({ navigation, route }: Props) {
+  const { t } = useAppTheme();
+  const styles = useStyles();
   const [metric, setMetric] = useState<Metric>(route.params?.initialMetric ?? 'steps');
   const [range, setRange] = useState<Range>(route.params?.initialRange ?? 'Week');
   const stepsHistory = useHealthStore(state => state.stepsHistory);
   const waterHistory = useHealthStore(state => state.waterHistory);
+  const stepLengthM = useStepLength();
 
   const historyEntries = useMemo(
     () =>
@@ -46,7 +120,7 @@ export function ReportsScreen({ navigation, route }: Props) {
         metric === 'calories'
           ? Math.round(entry.steps * 0.04)
           : metric === 'distance'
-            ? Number((entry.steps * 0.0008).toFixed(1))
+            ? getDistanceFromSteps(entry.steps, stepLengthM)
             : metric === 'time'
               ? Math.round(entry.steps / 120)
               : entry.steps;
@@ -64,7 +138,7 @@ export function ReportsScreen({ navigation, route }: Props) {
         accent: index === rangedEntries.length - 1,
       };
     });
-  }, [metric, range, rangedEntries]);
+  }, [metric, range, rangedEntries, stepLengthM]);
 
   const total = series.reduce((sum, item) => sum + Number(item.value), 0);
   const average = total / Math.max(series.length, 1);
@@ -76,158 +150,182 @@ export function ReportsScreen({ navigation, route }: Props) {
   ).length;
   const totalDays = Math.max(series.length, 1);
 
+  const accent = metricColor(t, metric);
+  const metricLabel = METRIC_OPTIONS.find(item => item.key === metric)?.label ?? 'Steps';
+  const MetricIcon = METRIC_OPTIONS.find(item => item.key === metric)?.Icon ?? Footprints;
+
   return (
-    <Screen>
-      <View style={styles.header}>
-        <Pressable style={styles.backButton} onPress={() => navigation.goBack()}>
-          <ChevronLeft color={theme.palette.text} size={20} />
-        </Pressable>
-        <Text style={styles.heading}>Reports</Text>
-      </View>
+    <>
+      <ThemedStatusBar />
+      <ThemedScreen backdrop>
+        <ThemedHeader
+          index={0}
+          title="Reports"
+          subtitle={`${metricLabel} · ${RANGE_CAPTION[range]}`}
+          onBack={() => navigation.goBack()}
+        />
 
-      <SegmentedControl options={['Day', 'Week', 'Month', 'Year']} value={range} onChange={setRange} />
+        <View style={styles.controls}>
+          <ThemedSegmented options={RANGE_OPTIONS} value={range} onChange={setRange} />
 
-      <View style={styles.filterRow}>
-        {[
-          { key: 'steps', label: 'Steps' },
-          { key: 'calories', label: 'Calories' },
-          { key: 'distance', label: 'Distance' },
-          { key: 'time', label: 'Active' },
-        ].map(item => {
-          const selected = metric === item.key;
-          return (
-            <Pressable
-              key={item.key}
-              style={[styles.filterChip, selected && styles.filterChipActive]}
-              onPress={() => setMetric(item.key as Metric)}>
-              <Text style={[styles.filterText, selected && styles.filterTextActive]}>
-                {item.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <View style={styles.summaryRow}>
-        <AnimatedCard delay={0} style={styles.summaryCard}>
-          <Text style={styles.summaryTop}>Average</Text>
-          <Text style={styles.summaryValue}>{Math.round(average).toLocaleString()}</Text>
-          <Text style={styles.summaryBottom}>per day</Text>
-        </AnimatedCard>
-        <AnimatedCard delay={40} style={styles.summaryCard}>
-          <Text style={styles.summaryTop}>Total</Text>
-          <Text style={styles.summaryValue}>{Math.round(total).toLocaleString()}</Text>
-          <Text style={styles.summaryBottom}>all days</Text>
-        </AnimatedCard>
-        <AnimatedCard delay={80} style={styles.summaryCard}>
-          <Text style={styles.summaryTop}>Goal Met</Text>
-          <Text style={styles.summaryValue}>{goalDays}/{totalDays}</Text>
-          <Text style={styles.summaryBottom}>days</Text>
-        </AnimatedCard>
-      </View>
-
-      <AnimatedCard delay={120}>
-        <SimpleBarChart data={series} color={theme.palette.primary} />
-        <View style={styles.tooltipCard}>
-          <View>
-            <Text style={styles.tooltipLabel}>Best Day</Text>
-            <Text style={styles.tooltipValue}>{Math.round(bestDay).toLocaleString()}</Text>
-          </View>
-          <View style={styles.legendRow}>
-            <View style={styles.legendDot} />
-            <Text style={styles.legendText}>Goal</Text>
-          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.filterScroll}
+            contentContainerStyle={styles.filterRow}>
+            {METRIC_OPTIONS.map(item => {
+              const selected = metric === item.key;
+              return (
+                <ThemedChip
+                  key={item.key}
+                  label={item.label}
+                  Icon={item.Icon}
+                  selected={selected}
+                  color={metricColor(t, item.key)}
+                  onPress={() => setMetric(item.key as Metric)}
+                />
+              );
+            })}
+          </ScrollView>
         </View>
-      </AnimatedCard>
-    </Screen>
+
+        <View style={styles.summaryRow}>
+          <StatTile
+            index={1}
+            label="Average"
+            value={Math.round(average)}
+            format={formatInt}
+            caption="per day"
+            Icon={CalendarDays}
+            color={accent}
+          />
+          <StatTile
+            index={2}
+            delay={60}
+            label="Total"
+            value={Math.round(total)}
+            format={formatInt}
+            caption="all days"
+            Icon={Sigma}
+            color={accent}
+          />
+          <StatTile
+            index={3}
+            label="Goal"
+            value={`${goalDays}/${totalDays}`}
+            caption="days met"
+            Icon={Target}
+            color={t.success}
+          />
+        </View>
+
+        <ThemedCard index={4}>
+          <View style={styles.chartHeader}>
+            <IconChip Icon={MetricIcon} color={accent} size={34} />
+            <View style={styles.chartTitleWrap}>
+              <Text style={styles.overline}>{RANGE_CAPTION[range]}</Text>
+              <Text style={styles.chartTitle} numberOfLines={1}>
+                {metricLabel}
+              </Text>
+            </View>
+            <View style={styles.unitPill}>
+              <Text style={styles.unitPillText}>{METRIC_UNIT[metric]}</Text>
+            </View>
+          </View>
+
+          <SimpleBarChart data={series} color={accent} />
+
+          <View style={[styles.bestDayBox, { backgroundColor: t.tint[METRIC_TINT[metric]] }]}>
+            <View style={styles.bestDayLeft}>
+              <IconChip Icon={Trophy} color={t.warning} size={36} />
+              <View>
+                <Text style={styles.bestDayLabel}>Best Day</Text>
+                <AnimatedNumber
+                  value={Math.round(bestDay)}
+                  format={formatInt}
+                  style={styles.bestDayValue}
+                  numberOfLines={1}
+                />
+              </View>
+            </View>
+            <View style={styles.legendRow}>
+              <View style={[styles.legendDot, { backgroundColor: accent }]} />
+              {/* The accent bar is the most recent entry; no goal line is drawn. */}
+              <Text style={styles.legendText}>Latest</Text>
+            </View>
+          </View>
+        </ThemedCard>
+      </ThemedScreen>
+    </>
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
+const useStyles = makeStyles(t => ({
+  controls: {
+    gap: 12,
   },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.palette.surfaceMuted,
-  },
-  heading: {
-    color: theme.palette.text,
-    fontSize: 28,
-    fontWeight: '700',
+  // Bleeds to the screen edges so the chip row scrolls under the gutter.
+  filterScroll: {
+    marginHorizontal: -16,
   },
   filterRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: theme.spacing.sm,
-  },
-  filterChip: {
-    borderRadius: 999,
-    backgroundColor: theme.palette.surfaceMuted,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  filterChipActive: {
-    backgroundColor: theme.palette.primary,
-  },
-  filterText: {
-    color: theme.palette.textMuted,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  filterTextActive: {
-    color: '#FFFFFF',
+    gap: 8,
+    paddingHorizontal: 16,
   },
   summaryRow: {
     flexDirection: 'row',
-    gap: theme.spacing.sm,
+    gap: 10,
   },
-  summaryCard: {
-    flex: 1,
+  chartHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 12,
+  },
+  chartTitleWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  overline: {
+    ...typeScale.overline,
+    color: t.textSecondary,
+  },
+  chartTitle: {
+    ...typeScale.headline,
+    color: t.text,
+    marginTop: 2,
+  },
+  unitPill: {
     paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: t.surface2,
   },
-  summaryTop: {
-    color: theme.palette.textMuted,
-    fontSize: 10,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+  unitPillText: {
+    ...typeScale.caption,
+    color: t.textSecondary,
   },
-  summaryValue: {
-    color: theme.palette.text,
-    fontSize: 22,
-    fontWeight: '700',
-    marginTop: 10,
-  },
-  summaryBottom: {
-    color: theme.palette.textMuted,
-    fontSize: 10,
-    marginTop: 4,
-  },
-  tooltipCard: {
-    marginTop: 16,
-    borderRadius: 14,
-    backgroundColor: 'rgba(19,22,26,0.82)',
+  bestDayBox: {
+    borderRadius: radii.md,
     padding: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  tooltipLabel: {
-    color: theme.palette.textMuted,
-    fontSize: 10,
+  bestDayLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
-  tooltipValue: {
-    color: theme.palette.text,
-    fontSize: 20,
-    fontWeight: '700',
-    marginTop: 4,
+  bestDayLabel: {
+    ...typeScale.caption,
+    color: t.textSecondary,
+  },
+  bestDayValue: {
+    ...typeScale.title2,
+    fontWeight: '800',
+    color: t.text,
+    marginTop: 2,
   },
   legendRow: {
     flexDirection: 'row',
@@ -236,11 +334,11 @@ const styles = StyleSheet.create({
   },
   legendDot: {
     width: 12,
-    height: 2,
-    backgroundColor: theme.palette.primary,
+    height: 3,
+    borderRadius: 2,
   },
   legendText: {
-    color: theme.palette.textMuted,
-    fontSize: 10,
+    ...typeScale.caption,
+    color: t.textSecondary,
   },
-});
+}));
