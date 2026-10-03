@@ -1,4 +1,5 @@
 import dayjs from 'dayjs';
+import { getLastNDaysKeys } from '../../../utils/date';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import React, { useMemo } from 'react';
@@ -39,9 +40,10 @@ export function TrendsScreen() {
   const styles = useStyles();
   const stepsHistory = useHealthStore(state => state.stepsHistory);
   const stepLengthM = useStepLength();
-  const dateKeys = useMemo(() => {
-    return Object.keys(stepsHistory).sort().slice(-14);
-  }, [stepsHistory]);
+  // Last 14 calendar days (oldest first); days without data count as 0, so
+  // "this week" is always today + the 6 days before it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const dateKeys = useMemo(() => getLastNDaysKeys(14), [stepsHistory]);
 
   const thisWeek = useMemo(
     () => dateKeys.slice(-7).map(key => stepsHistory[key] ?? 0),
@@ -76,7 +78,7 @@ export function TrendsScreen() {
       : thisWeek.reduce((bestIdx, value, idx, arr) => {
           return value > (arr[bestIdx] ?? 0) ? idx : bestIdx;
         }, 0);
-  const bestDayLabel = dayjs().subtract(6 - bestDayIndex, 'day').format('dddd');
+  const bestDayLabel = dayjs(dateKeys.slice(-7)[bestDayIndex]).format('dddd');
   const dailyAverage = Math.round(totalSteps / Math.max(thisWeek.length, 1));
   const openReports = (initialMetric: ReportsMetric) => {
     navigation.navigate('Reports', {
